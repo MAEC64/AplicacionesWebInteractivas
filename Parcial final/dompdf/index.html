@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard de calificaciones</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface: #ffffff;
+    --text-1: #191919;
+    --text-2: #666666;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+    --s1: #257de0;          /* serie 1: aprobados / valor principal */
+    --s2: #f47230;          /* serie 2: por debajo del umbral */
+    --good: #0aac23;
+    --critical: #dc3c3d;
+    --good-text: #006c10;
+    --bad-text: #b42a2b;
+    --wash: rgba(11, 11, 11, 0.04);
+    --focus: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-print]) {
+      color-scheme: dark;
+      --page: #0b0b0b;
+      --surface: #191919;
+      --text-1: #efefef;
+      --text-2: #9c9c9c;
+      --grid: #303030;
+      --axis: #474747;
+      --border: rgba(255, 255, 255, 0.10);
+      --s1: #338ced;
+      --s2: #e76624;
+      --good-text: #53c556;
+      --bad-text: #eb6263;
+      --wash: rgba(255, 255, 255, 0.05);
+      --focus: #338ced;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text-1);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 40px; }
+
+  header { margin-bottom: 8px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--text-2); margin: 0; font-size: 13px; }
+
+  /* Barra de filtros y exportación: una sola fila sobre todo el contenido */
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    align-items: flex-end; justify-content: space-between;
+    padding: 14px 0; margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .group { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+  select, input[type="number"], input[type="search"] {
+    font: inherit; font-size: 13px; color: var(--text-1);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; min-height: 34px;
+  }
+  input[type="number"] { width: 76px; }
+  .btn {
+    font: inherit; font-size: 13px; color: var(--text-1);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 12px; min-height: 34px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { background: var(--wash); }
+  .btn.primary { background: var(--s1); border-color: transparent; color: #fff; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.small { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+  .btn.link { border-color: transparent; background: none; color: var(--text-2); padding: 6px 4px; }
+  .btn.link:hover { color: var(--text-1); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .msg { font-size: 12px; color: var(--text-2); min-height: 16px; margin: -10px 0 6px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  /* Métricas */
+  .kpis {
+    display: grid;
+    grid-template-columns: 1.25fr repeat(3, 1fr);
+    gap: 12px; margin-bottom: 12px;
+  }
+  .tile .label { font-size: 12px; color: var(--text-2); }
+  .tile .value { font-size: 26px; font-weight: 600; margin-top: 2px; line-height: 1.2; }
+  .tile .value small { font-size: 13px; font-weight: 400; color: var(--text-2); margin-left: 4px; }
+  .tile .note { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .tile .delta { font-size: 12px; margin-top: 2px; }
+  .delta.good { color: var(--good-text); }
+  .delta.bad { color: var(--bad-text); }
+  .delta.flat { color: var(--text-2); }
+  .tile.hero { grid-row: span 2; display: flex; flex-direction: column; justify-content: center; }
+  .tile.hero .value { font-size: 56px; line-height: 1.05; margin: 6px 0 4px; }
+  .tile.hero .value small { font-size: 16px; }
+
+  /* Gráficas */
+  .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .chart-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  .chart-title { font-size: 15px; font-weight: 600; margin: 0; }
+  .chart-sub { font-size: 12px; color: var(--text-2); margin: 2px 0 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--text-2); margin: 10px 0 2px; min-height: 18px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  .legend i.dot { border-radius: 50%; }
+  .chart { position: relative; min-height: 200px; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart svg [tabindex]:focus { outline: none; }
+  .chart svg [tabindex]:focus-visible { outline: 2px solid var(--focus); }
+
+  /* Tooltip */
+  #tip {
+    position: fixed; z-index: 20; pointer-events: none;
+    background: var(--surface); color: var(--text-1);
+    border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+    padding: 8px 10px; font-size: 12px; min-width: 130px;
+    opacity: 0; transition: opacity 0.08s;
+  }
+  #tip .t { color: var(--text-2); margin-bottom: 4px; }
+  #tip .r { display: flex; align-items: baseline; gap: 6px; line-height: 1.5; }
+  #tip .k { width: 10px; height: 2px; border-radius: 1px; align-self: center; flex: none; }
+  #tip .k.none { background: transparent; }
+  #tip b { font-size: 13px; font-variant-numeric: tabular-nums; }
+  #tip .l { color: var(--text-2); }
+
+  /* Tablas */
+  .tables { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .card { min-width: 0; }
+  .table-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .table-scroll { max-height: 480px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  thead th {
+    position: sticky; top: 0; z-index: 1; background: var(--surface);
+    font-size: 12px; font-weight: 600; color: var(--text-2);
+  }
+  th button {
+    all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center;
+  }
+  th button:hover { color: var(--text-1); }
+  th button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+  th .arrow { font-size: 10px; width: 10px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.num button { justify-content: flex-end; }
+  tbody tr:hover td { background: var(--wash); }
+  tfoot td { font-weight: 600; border-top: 1px solid var(--axis); border-bottom: none; }
+  .status { display: inline-flex; align-items: center; gap: 6px; }
+  .status i {
+    font-style: normal; width: 16px; height: 16px; border-radius: 50%;
+    display: inline-grid; place-items: center;
+    color: #fff; font-size: 10px; font-weight: 700; line-height: 1;
+  }
+  .status i.ok { background: var(--good); }
+  .status i.no { background: var(--critical); }
+  .empty { color: var(--text-2); text-align: center; padding: 24px; }
+  footer { color: var(--text-2); font-size: 12px; margin-top: 16px; }
+
+  @media (max-width: 900px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .tile.hero { grid-row: auto; grid-column: span 2; }
+    .charts { grid-template-columns: 1fr; }
+  }
+
+  @media print {
+    body { background: #fff; }
+    .wrap { max-width: none; padding: 0; }
+    .toolbar, .btn, .no-print { display: none !important; }
+    .card { break-inside: avoid; border-color: #ddd; }
+    .table-scroll { max-height: none; overflow: visible; }
+    .kpis { grid-template-columns: 1.25fr repeat(3, 1fr); }
+    .tile.hero { grid-row: span 2; grid-column: auto; }
+    .charts { grid-template-columns: 1fr 1fr; }
+    thead th { position: static; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="titulo">Dashboard de calificaciones</h1>
+    <p class="sub" id="subtitulo"></p>
+  </header>
+
+  <div class="toolbar">
+    <div class="group" role="group" aria-label="Filtros">
+      <label class="field">Grupo
+        <select id="f-grupo"><option value="">Todos</option></select>
+      </label>
+      <label class="field">Género
+        <select id="f-genero"><option value="">Todos</option></select>
+      </label>
+      <label class="field">Edad
+        <select id="f-edad"><option value="">Todas</option></select>
+      </label>
+      <label class="field">Calificación aprobatoria
+        <input type="number" id="f-umbral" min="0" max="100" step="1" value="70">
+      </label>
+      <button class="btn link" id="btn-reset" type="button">Quitar filtros</button>
+    </div>
+    <div class="group" role="group" aria-label="Exportar">
+      <button class="btn primary" id="btn-csv" type="button">Exportar CSV</button>
+      <button class="btn" id="btn-json" type="button">Exportar JSON</button>
+      <button class="btn" id="btn-pdf" type="button">Descargar PDF</button>
+      <button class="btn" id="btn-load" type="button">Cargar otro JSON…</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+  </div>
+  <p class="msg no-print" id="msg" role="status"></p>
+
+  <section class="kpis" id="kpis" aria-label="Métricas principales"></section>
+
+  <section class="charts" aria-label="Gráficas">
+    <article class="card">
+      <div class="chart-head">
+        <div><h2 class="chart-title" id="t-grupos"></h2><p class="chart-sub" id="s-grupos"></p></div>
+        <button class="btn small" type="button" data-png="grupos">PNG</button>
+      </div>
+      <div class="legend" id="l-grupos"></div>
+      <div class="chart" id="c-grupos"></div>
+    </article>
+    <article class="card">
+      <div class="chart-head">
+        <div><h2 class="chart-title" id="t-hist"></h2><p class="chart-sub" id="s-hist"></p></div>
+        <button class="btn small" type="button" data-png="hist">PNG</button>
+      </div>
+      <div class="legend" id="l-hist"></div>
+      <div class="chart" id="c-hist"></div>
+    </article>
+    <article class="card">
+      <div class="chart-head">
+        <div><h2 class="chart-title" id="t-scatter"></h2><p class="chart-sub" id="s-scatter"></p></div>
+        <button class="btn small" type="button" data-png="scatter">PNG</button>
+      </div>
+      <div class="legend" id="l-scatter"></div>
+      <div class="chart" id="c-scatter"></div>
+    </article>
+    <article class="card">
+      <div class="chart-head">
+        <div><h2 class="chart-title" id="t-aprob"></h2><p class="chart-sub" id="s-aprob"></p></div>
+        <button class="btn small" type="button" data-png="aprob">PNG</button>
+      </div>
+      <div class="legend" id="l-aprob"></div>
+      <div class="chart" id="c-aprob"></div>
+    </article>
+  </section>
+
+  <section class="tables">
+    <article class="card">
+      <div class="table-head">
+        <div><h2 class="chart-title">Resumen por grupo</h2><p class="chart-sub">Promedios de los alumnos filtrados</p></div>
+        <button class="btn small" type="button" id="btn-csv-resumen">Exportar resumen CSV</button>
+      </div>
+      <div class="table-scroll"><table id="tabla-resumen"></table></div>
+    </article>
+    <article class="card">
+      <div class="table-head">
+        <div><h2 class="chart-title">Alumnos</h2><p class="chart-sub" id="s-alumnos"></p></div>
+        <input type="search" id="q" placeholder="Buscar alumno…" aria-label="Buscar alumno">
+      </div>
+      <div class="table-scroll"><table id="tabla-alumnos"></table></div>
+    </article>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+<div id="tip" role="tooltip" aria-hidden="true"></div>
+
+<script>
+/* ===== Datos incluidos (copia de data.json). Puedes cargar otro archivo con el botón "Cargar otro JSON…" ===== */
+const EMBEDDED = {"titulo":"Calificaciones finales de alumnos (datos variados)","unidad":"puntos (escala 0-100)","puntos":[{"etiqueta":"Ana López","total":60,"categoria":"Grupo A","edad":17,"genero":"F","asistencia":80,"faltas":10,"tareas_entregadas":8,"tareas_totales":20,"fecha_registro":"2025-02-08"},{"etiqueta":"Bruno López","total":67,"categoria":"Grupo A","edad":18,"genero":"M","asistencia":67,"faltas":16,"tareas_entregadas":5,"tareas_totales":20,"fecha_registro":"2025-01-13"},{"etiqueta":"Carla López","total":74,"categoria":"Grupo A","edad":17,"genero":"F","asistencia":71,"faltas":8,"tareas_entregadas":10,"tareas_totales":20,"fecha_registro":"2025-03-01"},{"etiqueta":"Diego López","total":81,"categoria":"Grupo A","edad":14,"genero":"M","asistencia":94,"faltas":3,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-02-05"},{"etiqueta":"Elena López","total":88,"categoria":"Grupo A","edad":15,"genero":"F","asistencia":79,"faltas":11,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-03-26"},{"etiqueta":"Fabián López","total":95,"categoria":"Grupo A","edad":16,"genero":"M","asistencia":94,"faltas":2,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-02-20"},{"etiqueta":"Gabriela López","total":61,"categoria":"Grupo A","edad":17,"genero":"F","asistencia":78,"faltas":10,"tareas_entregadas":10,"tareas_totales":20,"fecha_registro":"2025-03-06"},{"etiqueta":"Hugo López","total":68,"categoria":"Grupo A","edad":15,"genero":"M","asistencia":91,"faltas":3,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-02-08"},{"etiqueta":"Irene López","total":75,"categoria":"Grupo A","edad":16,"genero":"F","asistencia":79,"faltas":9,"tareas_entregadas":12,"tareas_totales":20,"fecha_registro":"2025-02-25"},{"etiqueta":"Javier López","total":82,"categoria":"Grupo A","edad":17,"genero":"M","asistencia":72,"faltas":12,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-01-28"},{"etiqueta":"Karina López","total":89,"categoria":"Grupo A","edad":17,"genero":"F","asistencia":59,"faltas":16,"tareas_entregadas":7,"tareas_totales":20,"fecha_registro":"2025-03-26"},{"etiqueta":"Luis López","total":96,"categoria":"Grupo A","edad":15,"genero":"M","asistencia":79,"faltas":10,"tareas_entregadas":11,"tareas_totales":20,"fecha_registro":"2025-01-28"},{"etiqueta":"Mariana López","total":62,"categoria":"Grupo A","edad":15,"genero":"F","asistencia":79,"faltas":8,"tareas_entregadas":4,"tareas_totales":20,"fecha_registro":"2025-01-28"},{"etiqueta":"Nicolás López","total":69,"categoria":"Grupo A","edad":14,"genero":"M","asistencia":98,"faltas":3,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-03-31"},{"etiqueta":"Olivia López","total":76,"categoria":"Grupo A","edad":16,"genero":"F","asistencia":75,"faltas":8,"tareas_entregadas":11,"tareas_totales":20,"fecha_registro":"2025-02-02"},{"etiqueta":"Pablo López","total":83,"categoria":"Grupo A","edad":17,"genero":"M","asistencia":78,"faltas":8,"tareas_entregadas":13,"tareas_totales":20,"fecha_registro":"2025-04-06"},{"etiqueta":"Quetzali López","total":90,"categoria":"Grupo A","edad":16,"genero":"F","asistencia":96,"faltas":6,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-02-24"},{"etiqueta":"Raúl López","total":97,"categoria":"Grupo A","edad":14,"genero":"M","asistencia":95,"faltas":2,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-02-18"},{"etiqueta":"Sofía López","total":63,"categoria":"Grupo A","edad":16,"genero":"F","asistencia":77,"faltas":11,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-01-25"},{"etiqueta":"Tomás López","total":70,"categoria":"Grupo A","edad":16,"genero":"M","asistencia":85,"faltas":7,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-01-28"},{"etiqueta":"Ana Díaz","total":77,"categoria":"Grupo B","edad":16,"genero":"F","asistencia":72,"faltas":12,"tareas_entregadas":10,"tareas_totales":20,"fecha_registro":"2025-02-23"},{"etiqueta":"Bruno Díaz","total":84,"categoria":"Grupo B","edad":14,"genero":"M","asistencia":96,"faltas":1,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-04-07"},{"etiqueta":"Carla Díaz","total":91,"categoria":"Grupo B","edad":14,"genero":"F","asistencia":94,"faltas":2,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-04-01"},{"etiqueta":"Diego Díaz","total":98,"categoria":"Grupo B","edad":16,"genero":"M","asistencia":88,"faltas":7,"tareas_entregadas":16,"tareas_totales":20,"fecha_registro":"2025-02-19"},{"etiqueta":"Elena Díaz","total":64,"categoria":"Grupo B","edad":16,"genero":"F","asistencia":63,"faltas":15,"tareas_entregadas":10,"tareas_totales":20,"fecha_registro":"2025-02-24"},{"etiqueta":"Fabián Díaz","total":71,"categoria":"Grupo B","edad":17,"genero":"M","asistencia":69,"faltas":18,"tareas_entregadas":4,"tareas_totales":20,"fecha_registro":"2025-02-23"},{"etiqueta":"Gabriela Díaz","total":78,"categoria":"Grupo B","edad":16,"genero":"F","asistencia":83,"faltas":8,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-02-26"},{"etiqueta":"Hugo Díaz","total":85,"categoria":"Grupo B","edad":16,"genero":"M","asistencia":94,"faltas":1,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-01-13"},{"etiqueta":"Irene Díaz","total":92,"categoria":"Grupo B","edad":16,"genero":"F","asistencia":98,"faltas":1,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-01-25"},{"etiqueta":"Javier Díaz","total":99,"categoria":"Grupo B","edad":15,"genero":"M","asistencia":92,"faltas":3,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-01-15"},{"etiqueta":"Karina Díaz","total":65,"categoria":"Grupo B","edad":16,"genero":"F","asistencia":55,"faltas":17,"tareas_entregadas":10,"tareas_totales":20,"fecha_registro":"2025-02-26"},{"etiqueta":"Luis Díaz","total":72,"categoria":"Grupo B","edad":14,"genero":"M","asistencia":90,"faltas":5,"tareas_entregadas":15,"tareas_totales":20,"fecha_registro":"2025-03-29"},{"etiqueta":"Mariana Díaz","total":79,"categoria":"Grupo B","edad":14,"genero":"F","asistencia":94,"faltas":1,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-02-04"},{"etiqueta":"Nicolás Díaz","total":86,"categoria":"Grupo B","edad":17,"genero":"M","asistencia":82,"faltas":7,"tareas_entregadas":12,"tareas_totales":20,"fecha_registro":"2025-02-14"},{"etiqueta":"Olivia Díaz","total":93,"categoria":"Grupo B","edad":15,"genero":"F","asistencia":98,"faltas":0,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-02-05"},{"etiqueta":"Pablo Díaz","total":100,"categoria":"Grupo B","edad":15,"genero":"M","asistencia":71,"faltas":9,"tareas_entregadas":12,"tareas_totales":20,"fecha_registro":"2025-02-17"},{"etiqueta":"Quetzali Díaz","total":66,"categoria":"Grupo B","edad":18,"genero":"F","asistencia":61,"faltas":14,"tareas_entregadas":7,"tareas_totales":20,"fecha_registro":"2025-01-11"},{"etiqueta":"Raúl Díaz","total":73,"categoria":"Grupo B","edad":17,"genero":"M","asistencia":57,"faltas":13,"tareas_entregadas":6,"tareas_totales":20,"fecha_registro":"2025-03-30"},{"etiqueta":"Sofía Díaz","total":80,"categoria":"Grupo B","edad":16,"genero":"F","asistencia":84,"faltas":3,"tareas_entregadas":15,"tareas_totales":20,"fecha_registro":"2025-01-29"},{"etiqueta":"Tomás Díaz","total":87,"categoria":"Grupo B","edad":16,"genero":"M","asistencia":92,"faltas":2,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-03-04"},{"etiqueta":"Ana Ruiz","total":94,"categoria":"Grupo C","edad":15,"genero":"F","asistencia":93,"faltas":2,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-03-19"},{"etiqueta":"Bruno Ruiz","total":60,"categoria":"Grupo C","edad":17,"genero":"M","asistencia":65,"faltas":18,"tareas_entregadas":9,"tareas_totales":20,"fecha_registro":"2025-03-06"},{"etiqueta":"Carla Ruiz","total":67,"categoria":"Grupo C","edad":16,"genero":"F","asistencia":60,"faltas":18,"tareas_entregadas":10,"tareas_totales":20,"fecha_registro":"2025-02-22"},{"etiqueta":"Diego Ruiz","total":74,"categoria":"Grupo C","edad":17,"genero":"M","asistencia":80,"faltas":8,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-03-03"},{"etiqueta":"Elena Ruiz","total":81,"categoria":"Grupo C","edad":14,"genero":"F","asistencia":91,"faltas":3,"tareas_entregadas":16,"tareas_totales":20,"fecha_registro":"2025-02-23"},{"etiqueta":"Fabián Ruiz","total":88,"categoria":"Grupo C","edad":17,"genero":"M","asistencia":82,"faltas":7,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-01-12"},{"etiqueta":"Gabriela Ruiz","total":95,"categoria":"Grupo C","edad":16,"genero":"F","asistencia":94,"faltas":1,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-04-04"},{"etiqueta":"Hugo Ruiz","total":61,"categoria":"Grupo C","edad":14,"genero":"M","asistencia":87,"faltas":4,"tareas_entregadas":17,"tareas_totales":20,"fecha_registro":"2025-03-23"},{"etiqueta":"Irene Ruiz","total":68,"categoria":"Grupo C","edad":16,"genero":"F","asistencia":70,"faltas":9,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-04-04"},{"etiqueta":"Javier Ruiz","total":75,"categoria":"Grupo C","edad":14,"genero":"M","asistencia":87,"faltas":7,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-03-10"},{"etiqueta":"Karina Ruiz","total":82,"categoria":"Grupo C","edad":16,"genero":"F","asistencia":96,"faltas":1,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-01-22"},{"etiqueta":"Luis Ruiz","total":89,"categoria":"Grupo C","edad":15,"genero":"M","asistencia":73,"faltas":9,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-03-01"},{"etiqueta":"Mariana Ruiz","total":96,"categoria":"Grupo C","edad":16,"genero":"F","asistencia":94,"faltas":1,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-04-02"},{"etiqueta":"Nicolás Ruiz","total":62,"categoria":"Grupo C","edad":17,"genero":"M","asistencia":56,"faltas":18,"tareas_entregadas":6,"tareas_totales":20,"fecha_registro":"2025-03-14"},{"etiqueta":"Olivia Ruiz","total":69,"categoria":"Grupo C","edad":16,"genero":"F","asistencia":77,"faltas":16,"tareas_entregadas":12,"tareas_totales":20,"fecha_registro":"2025-02-13"},{"etiqueta":"Pablo Ruiz","total":76,"categoria":"Grupo C","edad":17,"genero":"M","asistencia":57,"faltas":14,"tareas_entregadas":6,"tareas_totales":20,"fecha_registro":"2025-03-22"},{"etiqueta":"Quetzali Ruiz","total":83,"categoria":"Grupo C","edad":16,"genero":"F","asistencia":93,"faltas":2,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-01-30"},{"etiqueta":"Raúl Ruiz","total":90,"categoria":"Grupo C","edad":15,"genero":"M","asistencia":98,"faltas":1,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-02-17"},{"etiqueta":"Sofía Ruiz","total":97,"categoria":"Grupo C","edad":16,"genero":"F","asistencia":93,"faltas":1,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-02-20"},{"etiqueta":"Tomás Ruiz","total":63,"categoria":"Grupo C","edad":16,"genero":"M","asistencia":58,"faltas":18,"tareas_entregadas":8,"tareas_totales":20,"fecha_registro":"2025-03-12"},{"etiqueta":"Ana Torres","total":70,"categoria":"Grupo D","edad":17,"genero":"F","asistencia":71,"faltas":8,"tareas_entregadas":12,"tareas_totales":20,"fecha_registro":"2025-01-24"},{"etiqueta":"Bruno Torres","total":77,"categoria":"Grupo D","edad":15,"genero":"M","asistencia":88,"faltas":7,"tareas_entregadas":15,"tareas_totales":20,"fecha_registro":"2025-02-07"},{"etiqueta":"Carla Torres","total":84,"categoria":"Grupo D","edad":16,"genero":"F","asistencia":97,"faltas":1,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-01-28"},{"etiqueta":"Diego Torres","total":91,"categoria":"Grupo D","edad":15,"genero":"M","asistencia":95,"faltas":3,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-03-28"},{"etiqueta":"Elena Torres","total":98,"categoria":"Grupo D","edad":14,"genero":"F","asistencia":95,"faltas":3,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-03-17"},{"etiqueta":"Fabián Torres","total":64,"categoria":"Grupo D","edad":16,"genero":"M","asistencia":56,"faltas":15,"tareas_entregadas":10,"tareas_totales":20,"fecha_registro":"2025-02-08"},{"etiqueta":"Gabriela Torres","total":71,"categoria":"Grupo D","edad":17,"genero":"F","asistencia":63,"faltas":14,"tareas_entregadas":8,"tareas_totales":20,"fecha_registro":"2025-03-10"},{"etiqueta":"Hugo Torres","total":78,"categoria":"Grupo D","edad":14,"genero":"M","asistencia":93,"faltas":2,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-03-03"},{"etiqueta":"Irene Torres","total":85,"categoria":"Grupo D","edad":16,"genero":"F","asistencia":99,"faltas":0,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-03-04"},{"etiqueta":"Javier Torres","total":92,"categoria":"Grupo D","edad":15,"genero":"M","asistencia":96,"faltas":1,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-03-02"},{"etiqueta":"Karina Torres","total":99,"categoria":"Grupo D","edad":14,"genero":"F","asistencia":89,"faltas":7,"tareas_entregadas":17,"tareas_totales":20,"fecha_registro":"2025-04-09"},{"etiqueta":"Luis Torres","total":65,"categoria":"Grupo D","edad":14,"genero":"M","asistencia":84,"faltas":7,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-03-20"},{"etiqueta":"Mariana Torres","total":72,"categoria":"Grupo D","edad":16,"genero":"F","asistencia":70,"faltas":9,"tareas_entregadas":11,"tareas_totales":20,"fecha_registro":"2025-04-09"},{"etiqueta":"Nicolás Torres","total":79,"categoria":"Grupo D","edad":15,"genero":"M","asistencia":85,"faltas":7,"tareas_entregadas":17,"tareas_totales":20,"fecha_registro":"2025-03-27"},{"etiqueta":"Olivia Torres","total":86,"categoria":"Grupo D","edad":15,"genero":"F","asistencia":83,"faltas":7,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-03-26"},{"etiqueta":"Pablo Torres","total":93,"categoria":"Grupo D","edad":16,"genero":"M","asistencia":95,"faltas":1,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-04-07"},{"etiqueta":"Quetzali Torres","total":100,"categoria":"Grupo D","edad":15,"genero":"F","asistencia":96,"faltas":1,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-01-31"},{"etiqueta":"Raúl Torres","total":66,"categoria":"Grupo D","edad":16,"genero":"M","asistencia":84,"faltas":5,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-03-04"},{"etiqueta":"Sofía Torres","total":73,"categoria":"Grupo D","edad":14,"genero":"F","asistencia":90,"faltas":3,"tareas_entregadas":15,"tareas_totales":20,"fecha_registro":"2025-01-24"},{"etiqueta":"Tomás Torres","total":80,"categoria":"Grupo D","edad":15,"genero":"M","asistencia":82,"faltas":7,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-03-07"},{"etiqueta":"Ana Vargas","total":87,"categoria":"Grupo E","edad":16,"genero":"F","asistencia":76,"faltas":12,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-02-22"},{"etiqueta":"Bruno Vargas","total":94,"categoria":"Grupo E","edad":16,"genero":"M","asistencia":75,"faltas":9,"tareas_entregadas":8,"tareas_totales":20,"fecha_registro":"2025-01-26"},{"etiqueta":"Carla Vargas","total":60,"categoria":"Grupo E","edad":15,"genero":"F","asistencia":91,"faltas":5,"tareas_entregadas":17,"tareas_totales":20,"fecha_registro":"2025-02-26"},{"etiqueta":"Diego Vargas","total":67,"categoria":"Grupo E","edad":18,"genero":"M","asistencia":59,"faltas":16,"tareas_entregadas":7,"tareas_totales":20,"fecha_registro":"2025-01-17"},{"etiqueta":"Elena Vargas","total":74,"categoria":"Grupo E","edad":18,"genero":"F","asistencia":69,"faltas":15,"tareas_entregadas":7,"tareas_totales":20,"fecha_registro":"2025-03-05"},{"etiqueta":"Fabián Vargas","total":81,"categoria":"Grupo E","edad":15,"genero":"M","asistencia":81,"faltas":16,"tareas_entregadas":11,"tareas_totales":20,"fecha_registro":"2025-01-25"},{"etiqueta":"Gabriela Vargas","total":88,"categoria":"Grupo E","edad":14,"genero":"F","asistencia":86,"faltas":5,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-01-27"},{"etiqueta":"Hugo Vargas","total":95,"categoria":"Grupo E","edad":16,"genero":"M","asistencia":92,"faltas":3,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-01-19"},{"etiqueta":"Irene Vargas","total":61,"categoria":"Grupo E","edad":16,"genero":"F","asistencia":57,"faltas":15,"tareas_entregadas":5,"tareas_totales":20,"fecha_registro":"2025-01-14"},{"etiqueta":"Javier Vargas","total":68,"categoria":"Grupo E","edad":16,"genero":"M","asistencia":76,"faltas":12,"tareas_entregadas":12,"tareas_totales":20,"fecha_registro":"2025-03-19"},{"etiqueta":"Karina Vargas","total":75,"categoria":"Grupo E","edad":16,"genero":"F","asistencia":56,"faltas":18,"tareas_entregadas":6,"tareas_totales":20,"fecha_registro":"2025-03-13"},{"etiqueta":"Luis Vargas","total":82,"categoria":"Grupo E","edad":14,"genero":"M","asistencia":95,"faltas":3,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-01-15"},{"etiqueta":"Mariana Vargas","total":89,"categoria":"Grupo E","edad":14,"genero":"F","asistencia":85,"faltas":6,"tareas_entregadas":17,"tareas_totales":20,"fecha_registro":"2025-02-28"},{"etiqueta":"Nicolás Vargas","total":96,"categoria":"Grupo E","edad":14,"genero":"M","asistencia":82,"faltas":5,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-01-21"},{"etiqueta":"Olivia Vargas","total":62,"categoria":"Grupo E","edad":16,"genero":"F","asistencia":58,"faltas":14,"tareas_entregadas":9,"tareas_totales":20,"fecha_registro":"2025-02-08"},{"etiqueta":"Pablo Vargas","total":69,"categoria":"Grupo E","edad":17,"genero":"M","asistencia":73,"faltas":10,"tareas_entregadas":11,"tareas_totales":20,"fecha_registro":"2025-02-16"},{"etiqueta":"Quetzali Vargas","total":76,"categoria":"Grupo E","edad":14,"genero":"F","asistencia":91,"faltas":8,"tareas_entregadas":15,"tareas_totales":20,"fecha_registro":"2025-03-31"},{"etiqueta":"Raúl Vargas","total":83,"categoria":"Grupo E","edad":14,"genero":"M","asistencia":95,"faltas":2,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-03-31"},{"etiqueta":"Sofía Vargas","total":90,"categoria":"Grupo E","edad":14,"genero":"F","asistencia":97,"faltas":3,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-02-15"},{"etiqueta":"Tomás Vargas","total":97,"categoria":"Grupo E","edad":16,"genero":"M","asistencia":90,"faltas":4,"tareas_entregadas":15,"tareas_totales":20,"fecha_registro":"2025-04-10"},{"etiqueta":"Ana Mora","total":63,"categoria":"Grupo F","edad":15,"genero":"F","asistencia":82,"faltas":7,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-01-28"},{"etiqueta":"Bruno Mora","total":70,"categoria":"Grupo F","edad":17,"genero":"M","asistencia":75,"faltas":8,"tareas_entregadas":11,"tareas_totales":20,"fecha_registro":"2025-02-15"},{"etiqueta":"Carla Mora","total":77,"categoria":"Grupo F","edad":15,"genero":"F","asistencia":72,"faltas":15,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-03-01"},{"etiqueta":"Diego Mora","total":84,"categoria":"Grupo F","edad":16,"genero":"M","asistencia":92,"faltas":1,"tareas_entregadas":20,"tareas_totales":20,"fecha_registro":"2025-03-23"},{"etiqueta":"Elena Mora","total":91,"categoria":"Grupo F","edad":16,"genero":"F","asistencia":93,"faltas":3,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-02-03"},{"etiqueta":"Fabián Mora","total":98,"categoria":"Grupo F","edad":15,"genero":"M","asistencia":89,"faltas":4,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-01-30"},{"etiqueta":"Gabriela Mora","total":64,"categoria":"Grupo F","edad":17,"genero":"F","asistencia":66,"faltas":13,"tareas_entregadas":5,"tareas_totales":20,"fecha_registro":"2025-04-08"},{"etiqueta":"Hugo Mora","total":71,"categoria":"Grupo F","edad":17,"genero":"M","asistencia":70,"faltas":9,"tareas_entregadas":10,"tareas_totales":20,"fecha_registro":"2025-03-04"},{"etiqueta":"Irene Mora","total":78,"categoria":"Grupo F","edad":15,"genero":"F","asistencia":94,"faltas":3,"tareas_entregadas":18,"tareas_totales":20,"fecha_registro":"2025-03-20"},{"etiqueta":"Javier Mora","total":85,"categoria":"Grupo F","edad":15,"genero":"M","asistencia":84,"faltas":4,"tareas_entregadas":16,"tareas_totales":20,"fecha_registro":"2025-01-26"},{"etiqueta":"Karina Mora","total":92,"categoria":"Grupo F","edad":14,"genero":"F","asistencia":94,"faltas":1,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-02-06"},{"etiqueta":"Luis Mora","total":99,"categoria":"Grupo F","edad":16,"genero":"M","asistencia":94,"faltas":1,"tareas_entregadas":16,"tareas_totales":20,"fecha_registro":"2025-04-09"},{"etiqueta":"Mariana Mora","total":65,"categoria":"Grupo F","edad":14,"genero":"F","asistencia":85,"faltas":6,"tareas_entregadas":16,"tareas_totales":20,"fecha_registro":"2025-01-11"},{"etiqueta":"Nicolás Mora","total":72,"categoria":"Grupo F","edad":17,"genero":"M","asistencia":80,"faltas":12,"tareas_entregadas":15,"tareas_totales":20,"fecha_registro":"2025-01-11"},{"etiqueta":"Olivia Mora","total":79,"categoria":"Grupo F","edad":14,"genero":"F","asistencia":93,"faltas":9,"tareas_entregadas":15,"tareas_totales":20,"fecha_registro":"2025-02-05"},{"etiqueta":"Pablo Mora","total":86,"categoria":"Grupo F","edad":16,"genero":"M","asistencia":82,"faltas":7,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-01-15"},{"etiqueta":"Quetzali Mora","total":93,"categoria":"Grupo F","edad":14,"genero":"F","asistencia":98,"faltas":2,"tareas_entregadas":19,"tareas_totales":20,"fecha_registro":"2025-03-23"},{"etiqueta":"Raúl Mora","total":100,"categoria":"Grupo F","edad":16,"genero":"M","asistencia":99,"faltas":1,"tareas_entregadas":17,"tareas_totales":20,"fecha_registro":"2025-03-18"},{"etiqueta":"Sofía Mora","total":66,"categoria":"Grupo F","edad":15,"genero":"F","asistencia":84,"faltas":3,"tareas_entregadas":14,"tareas_totales":20,"fecha_registro":"2025-02-19"},{"etiqueta":"Tomás Mora","total":73,"categoria":"Grupo F","edad":16,"genero":"M","asistencia":82,"faltas":10,"tareas_entregadas":13,"tareas_totales":20,"fecha_registro":"2025-03-24"}]};
+
+/* ===== Utilidades ===== */
+const NS = 'http://www.w3.org/2000/svg';
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const $ = (s) => document.querySelector(s);
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : NaN; };
+const sum = (a) => a.reduce((s, x) => s + x, 0);
+const mean = (a) => (a.length ? sum(a) / a.length : NaN);
+const median = (a) => {
+  if (!a.length) return NaN;
+  const s = [...a].sort((x, y) => x - y), m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+const fmt = (v, d = 1) => Number.isFinite(v)
+  ? v.toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: d })
+  : '—';
+const pct = (v, d = 1) => (Number.isFinite(v) ? fmt(v, d) + '%' : '—');
+const fechaCorta = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return iso || '';
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/* ===== Estado ===== */
+let DATA = { titulo: '', unidad: '', puntos: [] };
+let SOURCE = 'datos incluidos en este archivo';
+let RAW = null;          // JSON original tal como se cargó (se envía a pdf.php si no es data.json)
+let FROM_FILE = false;   // true cuando el usuario cargó otro JSON con el botón
+const state = { grupo: '', genero: '', edad: '', umbral: 70, q: '', sortKey: 'total', sortDir: -1 };
+let T = {};            // colores del tema actual (se leen de las variables CSS)
+const CHART_META = {}; // título, subtítulo y leyenda de cada gráfica (para PNG)
+
+function normalize(obj) {
+  const puntos = (Array.isArray(obj && obj.puntos) ? obj.puntos : []).map((p, i) => ({
+    etiqueta: String(p.etiqueta ?? `Alumno ${i + 1}`),
+    categoria: String(p.categoria ?? 'Sin grupo'),
+    edad: num(p.edad),
+    genero: String(p.genero ?? ''),
+    total: num(p.total),
+    asistencia: num(p.asistencia),
+    faltas: num(p.faltas),
+    tareas_entregadas: num(p.tareas_entregadas),
+    tareas_totales: num(p.tareas_totales),
+    fecha_registro: String(p.fecha_registro ?? ''),
+    _raw: p,
+  })).filter((p) => Number.isFinite(p.total));
+  return { titulo: String(obj.titulo || 'Dashboard de calificaciones'), unidad: String(obj.unidad || ''), puntos };
+}
+
+function setDataset(obj, source, fromFile = false) {
+  RAW = obj;
+  FROM_FILE = fromFile;
+  DATA = normalize(obj);
+  SOURCE = source;
+  state.grupo = state.genero = state.edad = state.q = '';
+  $('#q').value = '';
+  buildFilterOptions();
+  render();
+}
+
+function buildFilterOptions() {
+  const fill = (sel, values, allLabel, labelFn = (v) => v) => {
+    sel.replaceChildren();
+    const o = document.createElement('option'); o.value = ''; o.textContent = allLabel; sel.append(o);
+    values.forEach((v) => { const op = document.createElement('option'); op.value = String(v); op.textContent = labelFn(v); sel.append(op); });
+    sel.value = '';
+  };
+  const P = DATA.puntos;
+  fill($('#f-grupo'), [...new Set(P.map((p) => p.categoria))].sort((a, b) => a.localeCompare(b, 'es')), 'Todos');
+  fill($('#f-genero'), [...new Set(P.map((p) => p.genero))].filter(Boolean).sort(), 'Todos',
+    (g) => ({ F: 'Femenino', M: 'Masculino' }[g] || g));
+  fill($('#f-edad'), [...new Set(P.map((p) => p.edad))].filter(Number.isFinite).sort((a, b) => a - b), 'Todas', (e) => `${e} años`);
+}
+
+const isFiltered = () => Boolean(state.grupo || state.genero || state.edad);
+const filtered = () => DATA.puntos.filter((p) =>
+  (!state.grupo || p.categoria === state.grupo) &&
+  (!state.genero || p.genero === state.genero) &&
+  (!state.edad || String(p.edad) === state.edad));
+const aprobado = (p) => p.total >= state.umbral;
+
+function stats(rows) {
+  const tot = rows.map((p) => p.total);
+  const ent = sum(rows.map((p) => p.tareas_entregadas || 0));
+  const tt = sum(rows.map((p) => p.tareas_totales || 0));
+  const max = tot.length ? Math.max(...tot) : NaN;
+  return {
+    n: rows.length,
+    prom: mean(tot), med: median(tot),
+    min: tot.length ? Math.min(...tot) : NaN, max,
+    aprob: rows.filter(aprobado).length,
+    aprobPct: rows.length ? (rows.filter(aprobado).length / rows.length) * 100 : NaN,
+    asis: mean(rows.map((p) => p.asistencia).filter(Number.isFinite)),
+    faltas: mean(rows.map((p) => p.faltas).filter(Number.isFinite)),
+    tareasPct: tt ? (ent / tt) * 100 : NaN,
+    tareasProm: rows.length ? ent / rows.length : NaN,
+    tareasTot: rows.length ? Math.round(tt / rows.length) : NaN,
+    mejores: rows.filter((p) => p.total === max).map((p) => p.etiqueta),
+    grupos: new Set(rows.map((p) => p.categoria)).size,
+  };
+}
+
+function byGroup(rows) {
+  const map = new Map();
+  rows.forEach((p) => { if (!map.has(p.categoria)) map.set(p.categoria, []); map.get(p.categoria).push(p); });
+  return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([name, ps]) => ({ name, ...stats(ps) }));
+}
+
+/* ===== Render principal ===== */
+function render() {
+  const rows = filtered();
+  const all = DATA.puntos;
+  $('#titulo').textContent = DATA.titulo;
+  document.title = DATA.titulo;
+  const fechas = all.map((p) => p.fecha_registro).filter(Boolean).sort();
+  const partes = [
+    `${all.length} alumnos`,
+    (() => { const n = new Set(all.map((p) => p.categoria)).size; return `${n} ${n === 1 ? 'grupo' : 'grupos'}`; })(),
+    DATA.unidad ? `Unidad: ${DATA.unidad}` : '',
+    fechas.length ? `Registros del ${fechaCorta(fechas[0])} al ${fechaCorta(fechas[fechas.length - 1])}` : '',
+  ].filter(Boolean);
+  $('#subtitulo').textContent = partes.join(' · ');
+  $('#footer').textContent = `Fuente: ${SOURCE}. Generado el ${new Date().toLocaleDateString('es-MX', { dateStyle: 'long' })}.`;
+  renderKPIs(rows);
+  renderCharts(rows);
+  renderResumen(rows);
+  renderAlumnos(rows);
+}
+
+/* ===== Métricas ===== */
+function renderKPIs(rows) {
+  const k = stats(rows), a = stats(DATA.puntos), f = isFiltered(), u = state.umbral;
+  const delta = (d, upIsGood, unit, dec = 1) => {
+    if (!f || !Number.isFinite(d)) return null;
+    if (Math.abs(d) < 0.05) return { cls: 'flat', text: '= igual que el total' };
+    const good = (d > 0) === upIsGood;
+    return { cls: good ? 'good' : 'bad', text: `${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d), dec)}${unit} vs. total` };
+  };
+  const mejores = k.mejores.length > 1 ? `${k.mejores[0]} y ${k.mejores.length - 1} más` : (k.mejores[0] || '—');
+  const tiles = [
+    { hero: true, label: 'Calificación promedio', value: fmt(k.prom), unit: '/ 100',
+      note: k.n ? `Mediana ${fmt(k.med)} · rango ${fmt(k.min)}–${fmt(k.max)}` : 'Sin alumnos con estos filtros',
+      delta: delta(k.prom - a.prom, true, ' pts') },
+    { label: 'Alumnos', value: fmt(k.n, 0), note: f ? `de ${a.n} en total` : `en ${k.grupos} ${k.grupos === 1 ? 'grupo' : 'grupos'}` },
+    { label: `Aprobados (≥ ${u})`, value: pct(k.aprobPct, 0), note: `${k.aprob} de ${k.n} alumnos`,
+      delta: delta(k.aprobPct - a.aprobPct, true, ' pts', 0) },
+    { label: 'Asistencia promedio', value: pct(k.asis), delta: delta(k.asis - a.asis, true, ' pts'), note: f ? '' : 'de las clases' },
+    { label: 'Entrega de tareas', value: pct(k.tareasPct), note: k.n ? `${fmt(k.tareasProm)} de ${k.tareasTot} por alumno` : '',
+      delta: delta(k.tareasPct - a.tareasPct, true, ' pts') },
+    { label: 'Faltas promedio', value: fmt(k.faltas), note: f ? '' : 'por alumno', delta: delta(k.faltas - a.faltas, false, '') },
+    { label: 'Calificación más alta', value: fmt(k.max), note: mejores },
+  ];
+  const box = $('#kpis'); box.replaceChildren();
+  tiles.forEach((t) => {
+    const d = document.createElement('div'); d.className = 'card tile' + (t.hero ? ' hero' : '');
+    const l = document.createElement('div'); l.className = 'label'; l.textContent = t.label;
+    const v = document.createElement('div'); v.className = 'value'; v.textContent = t.value;
+    if (t.unit) { const s = document.createElement('small'); s.textContent = t.unit; v.append(s); }
+    d.append(l, v);
+    if (t.delta) { const x = document.createElement('div'); x.className = 'delta ' + t.delta.cls; x.textContent = t.delta.text; d.append(x); }
+    if (t.note) { const n = document.createElement('div'); n.className = 'note'; n.textContent = t.note; d.append(n); }
+    box.append(d);
+  });
+}
+
+/* ===== Tooltip ===== */
+const tip = $('#tip');
+function showTip(title, rows, x, y) {
+  tip.replaceChildren();
+  const t = document.createElement('div'); t.className = 't'; t.textContent = title; tip.append(t);
+  rows.forEach((r) => {
+    const d = document.createElement('div'); d.className = 'r';
+    const k = document.createElement('span'); k.className = 'k' + (r.color ? '' : ' none'); if (r.color) k.style.background = r.color;
+    const b = document.createElement('b'); b.textContent = r.value;
+    const l = document.createElement('span'); l.className = 'l'; l.textContent = r.label;
+    d.append(k, b, l); tip.append(d);
+  });
+  tip.style.opacity = '1';
+  placeTip(x, y);
+}
+function placeTip(x, y) {
+  const r = tip.getBoundingClientRect();
+  let L = x + 14, Tp = y + 14;
+  if (L + r.width > innerWidth - 8) L = x - 14 - r.width;
+  if (Tp + r.height > innerHeight - 8) Tp = y - 14 - r.height;
+  tip.style.left = Math.max(8, L) + 'px'; tip.style.top = Math.max(8, Tp) + 'px';
+}
+const hideTip = () => { tip.style.opacity = '0'; };
+
+function bindHit(node, content, on, off) {
+  node.setAttribute('tabindex', '0');
+  node.style.cursor = 'default';
+  const enter = (x, y) => { on && on(); const c = content(); showTip(c.title, c.rows, x, y); };
+  const leave = () => { hideTip(); off && off(); };
+  node.addEventListener('pointerenter', (e) => enter(e.clientX, e.clientY));
+  node.addEventListener('pointermove', (e) => placeTip(e.clientX, e.clientY));
+  node.addEventListener('pointerleave', leave);
+  node.addEventListener('focus', () => { const b = node.getBoundingClientRect(); enter(b.left + b.width / 2, b.top + 8); });
+  node.addEventListener('blur', leave);
+}
+
+/* ===== SVG helpers ===== */
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, str, attrs = {}) {
+  const t = el('text', { x, y, 'font-size': 11, fill: T.text2, 'font-family': FONT, ...attrs }, parent);
+  t.textContent = str;
+  return t;
+}
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const g = (n) => cs.getPropertyValue(n).trim();
+  T = { surface: g('--surface'), text1: g('--text-1'), text2: g('--text-2'), grid: g('--grid'), axis: g('--axis'), s1: g('--s1'), s2: g('--s2') };
+}
+function frame(id, H = 280) {
+  const box = $('#c-' + id); box.replaceChildren();
+  const W = Math.max(300, Math.round(box.clientWidth || 520));
+  const svg = el('svg', { xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'font-family': FONT, role: 'img' }, box);
+  return { svg, W, H };
+}
+function emptyState(svg, W, H) {
+  txt(svg, W / 2, H / 2, 'Sin datos con los filtros actuales', { 'text-anchor': 'middle', 'font-size': 13 });
+}
+function niceStep(range, count) {
+  const raw = range / count, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+// Columna con extremo redondeado (4px) arriba y base recta
+function colPath(x, y, w, h, r = 4) {
+  if (h <= 0 || w <= 0) return '';
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+// Barra horizontal con extremo redondeado a la derecha
+function rowPath(x, y, w, h, r = 4) {
+  if (h <= 0 || w <= 0) return '';
+  r = Math.min(r, h / 2, w);
+  return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+}
+function yGrid(svg, ticks, y, x0, x1, f = (v) => fmt(v)) {
+  ticks.forEach((v) => {
+    const yy = Math.round(y(v)) + 0.5;
+    el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: v === ticks[0] ? T.axis : T.grid, 'stroke-width': 1 }, svg);
+    txt(svg, x0 - 8, yy + 4, f(v), { 'text-anchor': 'end' });
+  });
+}
+function setMeta(id, title, sub, legend) {
+  CHART_META[id] = { title, sub, legend };
+  $('#t-' + id).textContent = title;
+  $('#s-' + id).textContent = sub;
+  const l = $('#l-' + id); l.replaceChildren();
+  legend.forEach((it) => {
+    const s = document.createElement('span');
+    const i = document.createElement('i'); if (it.dot) i.className = 'dot'; i.style.background = it.color;
+    s.append(i, document.createTextNode(it.label)); l.append(s);
+  });
+  l.style.display = legend.length ? '' : 'none';
+}
+
+/* ===== Gráficas ===== */
+let lastRows = [];
+function renderCharts(rows = lastRows) {
+  lastRows = rows;
+  readTheme();
+  chartGrupos(rows);
+  chartHist(rows);
+  chartScatter(rows);
+  chartAprob(rows);
+}
+
+// 1) Promedio por grupo (columnas)
+function chartGrupos(rows) {
+  const general = mean(DATA.puntos.map((p) => p.total));
+  setMeta('grupos', 'Calificación promedio por grupo',
+    `Escala 0–100 · la línea gris marca el promedio general (${fmt(general)})`, []);
+  const { svg, W, H } = frame('grupos');
+  const G = byGroup(rows);
+  if (!G.length) return emptyState(svg, W, H);
+  const m = { l: 34, r: 8, t: 22, b: 28 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const y = (v) => m.t + ph - (v / 100) * ph;
+  yGrid(svg, [0, 25, 50, 75, 100], y, m.l, W - m.r);
+  const gy = Math.round(y(general)) + 0.5;
+  el('line', { x1: m.l, x2: W - m.r, y1: gy, y2: gy, stroke: T.text2, 'stroke-width': 1, opacity: 0.7 }, svg);
+  const band = pw / G.length, bw = Math.min(24, band * 0.6);
+  svg.setAttribute('aria-label', 'Promedio por grupo: ' + G.map((g) => `${g.name} ${fmt(g.prom)}`).join(', '));
+  G.forEach((g, i) => {
+    const cx = m.l + band * i + band / 2, top = y(g.prom);
+    const bar = el('path', { d: colPath(cx - bw / 2, top, bw, y(0) - top), fill: T.s1 }, svg);
+    txt(svg, cx, top - 7, fmt(g.prom), { 'text-anchor': 'middle', fill: T.text1, 'font-weight': 600,
+      stroke: T.surface, 'stroke-width': 3, 'paint-order': 'stroke' });
+    const name = band >= 62 ? g.name : g.name.replace(/^grupo\s+/i, '');
+    txt(svg, cx, H - m.b + 17, name, { 'text-anchor': 'middle' });
+    const hit = el('rect', { x: m.l + band * i, y: m.t, width: band, height: ph, fill: 'transparent' }, svg);
+    bindHit(hit, () => ({ title: g.name, rows: [
+      { value: fmt(g.prom), label: 'promedio', color: T.s1 },
+      { value: `${fmt(g.min)}–${fmt(g.max)}`, label: 'mín.–máx.' },
+      { value: fmt(g.n, 0), label: 'alumnos' },
+    ] }), () => bar.setAttribute('fill-opacity', '0.78'), () => bar.removeAttribute('fill-opacity'));
+  });
+}
+
+// 2) Distribución de calificaciones (histograma apilado por aprobados / no aprobados)
+function chartHist(rows) {
+  const u = state.umbral;
+  setMeta('hist', 'Distribución de calificaciones', 'Número de alumnos por rango de 5 puntos', [
+    { color: T.s1, label: `Aprobados (≥ ${u})` }, { color: T.s2, label: `Por debajo de ${u}` }]);
+  const { svg, W, H } = frame('hist');
+  if (!rows.length) return emptyState(svg, W, H);
+  const minV = Math.min(...rows.map((p) => p.total), u);
+  const start = Math.max(0, Math.min(95, Math.floor(minV / 5) * 5));
+  const bins = [];
+  for (let b = start; b < 100; b += 5) bins.push({ lo: b, hi: b + 5, pass: 0, fail: 0 });
+  rows.forEach((p) => {
+    const i = Math.max(0, Math.min(bins.length - 1, Math.floor((Math.min(p.total, 99.999) - start) / 5)));
+    aprobado(p) ? bins[i].pass++ : bins[i].fail++;
+  });
+  const maxC = Math.max(1, ...bins.map((b) => b.pass + b.fail));
+  const step = Math.max(1, niceStep(maxC, 4)), top = Math.ceil(maxC / step) * step;
+  const ticks = []; for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
+  const m = { l: 34, r: 10, t: 30, b: 28 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const x = (v) => m.l + ((v - start) / (100 - start)) * pw;
+  const y = (v) => m.t + ph - (v / top) * ph;
+  yGrid(svg, ticks, y, m.l, W - m.r, (v) => fmt(v, 0));
+  const band = pw / bins.length;
+  bins.forEach((b, i) => {
+    const x0 = x(b.lo) + 1, w = x(b.hi) - x(b.lo) - 2, base = y(0);
+    const segs = [{ n: b.pass, c: T.s1 }, { n: b.fail, c: T.s2 }].filter((s) => s.n > 0);
+    let cur = base; const marks = [];
+    segs.forEach((s, j) => {
+      const h = (s.n / top) * ph - (j > 0 ? 2 : 0);     // 2px de separación entre segmentos
+      const yTop = cur - (j > 0 ? 2 : 0) - h;
+      const last = j === segs.length - 1;
+      marks.push(el('path', { d: last ? colPath(x0, yTop, w, h) : colPath(x0, yTop, w, h, 0), fill: s.c }, svg));
+      cur = yTop;
+    });
+    const total = b.pass + b.fail;
+    if (total) txt(svg, x0 + w / 2, cur - 6, fmt(total, 0), { 'text-anchor': 'middle', fill: T.text1, 'font-weight': 600 });
+    const label = b.hi === 100 ? `${b.lo}–100` : `${b.lo}–${b.hi - 1}`;
+    if (band >= 44 || i % 2 === 0) txt(svg, x0 + w / 2, H - m.b + 17, band >= 44 ? label : String(b.lo), { 'text-anchor': 'middle' });
+    const hit = el('rect', { x: x(b.lo), y: m.t, width: x(b.hi) - x(b.lo), height: ph, fill: 'transparent' }, svg);
+    bindHit(hit, () => ({ title: `Calificación ${label}`, rows: [
+      { value: fmt(total, 0), label: total === 1 ? 'alumno' : 'alumnos' },
+      ...(b.pass ? [{ value: fmt(b.pass, 0), label: 'aprobados', color: T.s1 }] : []),
+      ...(b.fail ? [{ value: fmt(b.fail, 0), label: `por debajo de ${u}`, color: T.s2 }] : []),
+    ] }), () => marks.forEach((mk) => mk.setAttribute('fill-opacity', '0.78')), () => marks.forEach((mk) => mk.removeAttribute('fill-opacity')));
+  });
+  // Línea del umbral
+  if (u > start && u < 100) {
+    const ux = Math.round(x(u)) + 0.5;
+    el('line', { x1: ux, x2: ux, y1: m.t - 4, y2: y(0), stroke: T.text2, 'stroke-width': 1 }, svg);
+    const right = ux > W - 90;
+    txt(svg, right ? ux - 4 : ux + 4, m.t - 18, `Umbral ${fmt(u)}`, { 'text-anchor': right ? 'end' : 'start' });
+  }
+  svg.setAttribute('aria-label', 'Distribución: ' + bins.map((b) => `${b.lo}-${b.hi}: ${b.pass + b.fail}`).join(', '));
+}
+
+// 3) Asistencia vs calificación (dispersión)
+function chartScatter(rows) {
+  const u = state.umbral;
+  const pts = rows.filter((p) => Number.isFinite(p.asistencia));
+  let r = NaN, a = 0, b = 0;
+  if (pts.length > 2) {
+    const mx = mean(pts.map((p) => p.asistencia)), my = mean(pts.map((p) => p.total));
+    const sxy = sum(pts.map((p) => (p.asistencia - mx) * (p.total - my)));
+    const sxx = sum(pts.map((p) => (p.asistencia - mx) ** 2)), syy = sum(pts.map((p) => (p.total - my) ** 2));
+    if (sxx && syy) { r = sxy / Math.sqrt(sxx * syy); b = sxy / sxx; a = my - b * mx; }
+  }
+  const fuerza = !Number.isFinite(r) ? '' : Math.abs(r) < 0.3 ? 'débil' : Math.abs(r) < 0.7 ? 'moderada' : 'fuerte';
+  setMeta('scatter', 'Asistencia vs. calificación',
+    Number.isFinite(r) ? `Cada punto es un alumno · correlación ${fuerza} (r = ${fmt(r, 2)})` : 'Cada punto es un alumno',
+    [{ color: T.s1, label: `Aprobados (≥ ${u})`, dot: true }, { color: T.s2, label: `Por debajo de ${u}`, dot: true }]);
+  const { svg, W, H } = frame('scatter');
+  if (!pts.length) return emptyState(svg, W, H);
+  const m = { l: 44, r: 14, t: 14, b: 40 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const xs = pts.map((p) => p.asistencia), ys = pts.map((p) => p.total);
+  const x0 = Math.max(0, Math.floor(Math.min(...xs) / 10) * 10), x1 = Math.max(100, Math.ceil(Math.max(...xs) / 10) * 10);
+  const y0 = Math.max(0, Math.floor(Math.min(...ys, u) / 10) * 10), y1 = Math.max(100, Math.ceil(Math.max(...ys) / 10) * 10);
+  const X = (v) => m.l + ((v - x0) / (x1 - x0 || 1)) * pw, Y = (v) => m.t + ph - ((v - y0) / (y1 - y0 || 1)) * ph;
+  const yt = []; for (let v = y0; v <= y1; v += 10) yt.push(v);
+  yGrid(svg, yt, Y, m.l, W - m.r, (v) => fmt(v, 0));
+  for (let v = x0; v <= x1; v += 10) txt(svg, X(v), H - m.b + 17, v + '%', { 'text-anchor': 'middle' });
+  txt(svg, m.l + pw / 2, H - 4, 'Asistencia', { 'text-anchor': 'middle' });
+  txt(svg, 12, m.t + ph / 2, 'Calificación', { 'text-anchor': 'middle', transform: `rotate(-90 12 ${m.t + ph / 2})` });
+  // Umbral
+  if (u > y0 && u < y1) {
+    const uy = Math.round(Y(u)) + 0.5;
+    el('line', { x1: m.l, x2: W - m.r, y1: uy, y2: uy, stroke: T.text2, 'stroke-width': 1, opacity: 0.7 }, svg);
+    txt(svg, W - m.r - 2, uy - 5, `Umbral ${fmt(u)}`, { 'text-anchor': 'end', stroke: T.surface, 'stroke-width': 3, 'paint-order': 'stroke' });
+  }
+  // Tendencia (mínimos cuadrados)
+  if (Number.isFinite(r)) {
+    const xa = Math.min(...xs), xb = Math.max(...xs);
+    el('line', { x1: X(xa), y1: Y(a + b * xa), x2: X(xb), y2: Y(a + b * xb), stroke: T.text1, 'stroke-width': 1.5, opacity: 0.45, 'stroke-linecap': 'round' }, svg);
+  }
+  const coords = pts.map((p) => ({ p, cx: X(p.asistencia), cy: Y(p.total) }));
+  // Dibuja primero los aprobados, luego los que están por debajo (quedan encima)
+  [...coords].sort((q1, q2) => aprobado(q2.p) - aprobado(q1.p)).forEach((c) => {
+    el('circle', { cx: c.cx, cy: c.cy, r: 4.5, fill: aprobado(c.p) ? T.s1 : T.s2, stroke: T.surface, 'stroke-width': 2 }, svg);
+  });
+  const ring = el('circle', { r: 7, fill: 'none', stroke: T.text1, 'stroke-width': 1.5, visibility: 'hidden' }, svg);
+  const overlay = el('rect', { x: m.l, y: m.t, width: pw, height: ph, fill: 'transparent' }, svg);
+  const pt = svg.createSVGPoint();
+  overlay.addEventListener('pointermove', (e) => {
+    pt.x = e.clientX; pt.y = e.clientY;
+    const ctm = svg.getScreenCTM(); if (!ctm) return;
+    const q = pt.matrixTransform(ctm.inverse());
+    let best = null, bd = Infinity;
+    coords.forEach((c) => { const d = Math.hypot(c.cx - q.x, c.cy - q.y); if (d < bd) { bd = d; best = c; } });
+    if (!best || bd > 24) { hideTip(); ring.setAttribute('visibility', 'hidden'); return; }
+    const same = coords.filter((c) => c.p.asistencia === best.p.asistencia && c.p.total === best.p.total);
+    ring.setAttribute('cx', best.cx); ring.setAttribute('cy', best.cy); ring.setAttribute('visibility', 'visible');
+    const title = same.length > 1 ? `${same[0].p.etiqueta} y ${same.length - 1} más` : best.p.etiqueta;
+    showTip(title, [
+      { value: fmt(best.p.total), label: 'calificación', color: aprobado(best.p) ? T.s1 : T.s2 },
+      { value: pct(best.p.asistencia, 0), label: 'asistencia' },
+      { value: same.map((c) => c.p.categoria).filter((v, i, arr) => arr.indexOf(v) === i).join(', '), label: '' },
+    ], e.clientX, e.clientY);
+  });
+  overlay.addEventListener('pointerleave', () => { hideTip(); ring.setAttribute('visibility', 'hidden'); });
+  svg.setAttribute('aria-label', `Dispersión de ${pts.length} alumnos, asistencia contra calificación. r = ${fmt(r, 2)}`);
+}
+
+// 4) Aprobados por grupo (barras 100% apiladas)
+function chartAprob(rows) {
+  const u = state.umbral;
+  setMeta('aprob', 'Aprobados por grupo', `Proporción de alumnos con calificación ≥ ${fmt(u)} · a la derecha, % de aprobados`, [
+    { color: T.s1, label: 'Aprobados' }, { color: T.s2, label: `Por debajo de ${u}` }]);
+  const G = byGroup(rows);
+  const H = Math.max(160, Math.min(280, 40 + G.length * 40));
+  const { svg, W } = frame('aprob', H);
+  if (!G.length) return emptyState(svg, W, H);
+  const m = { l: 66, r: 48, t: 6, b: 26 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const x = (v) => m.l + (v / 100) * pw;
+  [0, 25, 50, 75, 100].forEach((v) => {
+    const xx = Math.round(x(v)) + 0.5;
+    el('line', { x1: xx, x2: xx, y1: m.t, y2: m.t + ph, stroke: v === 0 ? T.axis : T.grid, 'stroke-width': 1 }, svg);
+    txt(svg, xx, H - m.b + 17, v + '%', { 'text-anchor': 'middle' });
+  });
+  const band = ph / G.length, bh = Math.min(22, band * 0.6);
+  G.forEach((g, i) => {
+    const yy = m.t + band * i + (band - bh) / 2;
+    const fail = g.n - g.aprob, pPass = (g.aprob / g.n) * 100;
+    const name = g.name.length > 11 ? g.name.slice(0, 10) + '…' : g.name;
+    txt(svg, m.l - 8, yy + bh / 2 + 4, name, { 'text-anchor': 'end' });
+    const marks = [];
+    const both = g.aprob > 0 && fail > 0;
+    if (g.aprob) {
+      const w = x(pPass) - m.l - (both ? 1 : 0);
+      marks.push(el('path', { d: both ? rowPath(m.l, yy, w, bh, 0) : rowPath(m.l, yy, w, bh), fill: T.s1 }, svg));
+      if (w >= 26) txt(svg, m.l + 6, yy + bh / 2 + 4, fmt(g.aprob, 0), { fill: '#ffffff', 'font-weight': 600 });
+    }
+    if (fail) {
+      const xs = x(pPass) + (both ? 1 : 0), w = x(100) - xs;
+      marks.push(el('path', { d: rowPath(xs, yy, w, bh), fill: T.s2 }, svg));
+      if (w >= 26) txt(svg, xs + 6, yy + bh / 2 + 4, fmt(fail, 0), { fill: '#ffffff', 'font-weight': 600 });
+    }
+    txt(svg, x(100) + 6, yy + bh / 2 + 4, fmt(pPass, 0) + '%', { fill: T.text1, 'font-weight': 600 });
+    const hit = el('rect', { x: 0, y: m.t + band * i, width: W, height: band, fill: 'transparent' }, svg);
+    bindHit(hit, () => ({ title: g.name, rows: [
+      { value: `${fmt(g.aprob, 0)} (${fmt(pPass, 0)}%)`, label: 'aprobados', color: T.s1 },
+      { value: `${fmt(fail, 0)} (${fmt(100 - pPass, 0)}%)`, label: `por debajo de ${u}`, color: T.s2 },
+    ] }), () => marks.forEach((mk) => mk.setAttribute('fill-opacity', '0.78')), () => marks.forEach((mk) => mk.removeAttribute('fill-opacity')));
+  });
+  svg.setAttribute('aria-label', 'Aprobados por grupo: ' + G.map((g) => `${g.name} ${g.aprob} de ${g.n}`).join(', '));
+}
+
+/* ===== Tablas ===== */
+function cell(tr, text, cls, tag = 'td') { const c = document.createElement(tag); if (cls) c.className = cls; c.textContent = text; tr.append(c); return c; }
+
+const RESUMEN_COLS = [
+  ['Grupo', (g) => g.name, ''],
+  ['Alumnos', (g) => fmt(g.n, 0), 'num'],
+  ['Promedio', (g) => fmt(g.prom), 'num'],
+  ['Mínimo', (g) => fmt(g.min), 'num'],
+  ['Máximo', (g) => fmt(g.max), 'num'],
+  ['Asistencia', (g) => pct(g.asis), 'num'],
+  ['Tareas entregadas', (g) => pct(g.tareasPct), 'num'],
+  ['Faltas prom.', (g) => fmt(g.faltas), 'num'],
+  ['Aprobados', (g) => `${g.aprob} (${pct(g.aprobPct, 0)})`, 'num'],
+];
+function renderResumen(rows) {
+  const t = $('#tabla-resumen'); t.replaceChildren();
+  const thead = t.createTHead(), hr = thead.insertRow();
+  RESUMEN_COLS.forEach(([h, , c]) => cell(hr, h, c, 'th'));
+  const tb = t.createTBody();
+  const G = byGroup(rows);
+  if (!G.length) { const tr = tb.insertRow(); const c = cell(tr, 'Sin datos con los filtros actuales', 'empty'); c.colSpan = RESUMEN_COLS.length; return; }
+  G.forEach((g) => { const tr = tb.insertRow(); RESUMEN_COLS.forEach(([, f, c]) => cell(tr, f(g), c)); });
+  if (G.length > 1) {
+    const tf = t.createTFoot().insertRow(), tot = { name: 'Total', ...stats(rows) };
+    RESUMEN_COLS.forEach(([, f, c]) => cell(tf, f(tot), c));
+  }
+}
+
+const COLS = [
+  { k: 'etiqueta', h: 'Alumno' },
+  { k: 'categoria', h: 'Grupo' },
+  { k: 'edad', h: 'Edad', num: true },
+  { k: 'genero', h: 'Género' },
+  { k: 'total', h: 'Calificación', num: true },
+  { k: 'asistencia', h: 'Asistencia', num: true, f: (p) => pct(p.asistencia, 0) },
+  { k: 'faltas', h: 'Faltas', num: true },
+  { k: 'tareas', h: 'Tareas', num: true, v: (p) => (p.tareas_totales ? p.tareas_entregadas / p.tareas_totales : 0), f: (p) => `${fmt(p.tareas_entregadas, 0)}/${fmt(p.tareas_totales, 0)}` },
+  { k: 'fecha_registro', h: 'Registro', f: (p) => fechaCorta(p.fecha_registro) },
+  { k: 'estado', h: 'Estado', v: (p) => (aprobado(p) ? 1 : 0) },
+];
+const colValue = (c, p) => (c.v ? c.v(p) : p[c.k]);
+
+function visibleAlumnos(rows) {
+  const q = state.q.trim().toLowerCase();
+  const strip = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const qs = strip(q);
+  const out = q ? rows.filter((p) => strip(p.etiqueta).includes(qs) || strip(p.categoria).includes(qs)) : [...rows];
+  const col = COLS.find((c) => c.k === state.sortKey) || COLS[4];
+  out.sort((a, b) => {
+    const va = colValue(col, a), vb = colValue(col, b);
+    const r = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'es');
+    return r * state.sortDir || a.etiqueta.localeCompare(b.etiqueta, 'es');
+  });
+  return out;
+}
+
+function renderAlumnos(rows) {
+  const list = visibleAlumnos(rows);
+  $('#s-alumnos').textContent = `Mostrando ${list.length} de ${DATA.puntos.length} · haz clic en un encabezado para ordenar`;
+  const t = $('#tabla-alumnos'); t.replaceChildren();
+  const hr = t.createTHead().insertRow();
+  COLS.forEach((c) => {
+    const th = document.createElement('th'); if (c.num) th.className = 'num';
+    const active = state.sortKey === c.k;
+    th.setAttribute('aria-sort', active ? (state.sortDir > 0 ? 'ascending' : 'descending') : 'none');
+    const b = document.createElement('button'); b.type = 'button';
+    const a = document.createElement('span'); a.className = 'arrow'; a.textContent = active ? (state.sortDir > 0 ? '▲' : '▼') : '';
+    b.append(document.createTextNode(c.h), a);
+    b.addEventListener('click', () => {
+      if (state.sortKey === c.k) state.sortDir *= -1;
+      else { state.sortKey = c.k; state.sortDir = c.num || c.k === 'estado' ? -1 : 1; }
+      renderAlumnos(filtered());
+      t.querySelector(`th:nth-child(${COLS.indexOf(c) + 1}) button`).focus();
+    });
+    th.append(b); hr.append(th);
+  });
+  const tb = t.createTBody();
+  if (!list.length) { const tr = tb.insertRow(); const c = cell(tr, 'No hay alumnos que coincidan', 'empty'); c.colSpan = COLS.length; return; }
+  const frag = document.createDocumentFragment();
+  list.forEach((p) => {
+    const tr = document.createElement('tr');
+    COLS.forEach((c) => {
+      if (c.k === 'estado') {
+        const td = document.createElement('td'); const s = document.createElement('span'); s.className = 'status';
+        const i = document.createElement('i'); const ok = aprobado(p);
+        i.className = ok ? 'ok' : 'no'; i.textContent = ok ? '✓' : '!'; i.setAttribute('aria-hidden', 'true');
+        s.append(i, document.createTextNode(ok ? 'Aprobado' : 'No aprobado')); td.append(s); tr.append(td);
+      } else {
+        cell(tr, c.f ? c.f(p) : (typeof p[c.k] === 'number' ? fmt(p[c.k]) : p[c.k]), c.num ? 'num' : '');
+      }
+    });
+    frag.append(tr);
+  });
+  tb.append(frag);
+}
+
+/* ===== Exportar ===== */
+function download(name, content, type) {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  flash(`Descargado: ${name}`);
+}
+function toCSV(header, rows) {
+  const esc = (v) => { const s = v == null || (typeof v === 'number' && !Number.isFinite(v)) ? '' : String(v); return /[",;\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  return '﻿' + [header, ...rows].map((r) => r.map(esc).join(',')).join('\r\n');  // BOM para que Excel lea los acentos
+}
+const r1 = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : '');
+function suffix() {
+  const parts = [state.grupo, state.genero, state.edad && state.edad + 'anios'].filter(Boolean).map(slug);
+  return parts.length ? '_' + parts.join('_') : '';
+}
+function exportCSV() {
+  const list = visibleAlumnos(filtered());
+  const header = ['Alumno', 'Grupo', 'Edad', 'Género', 'Calificación', 'Asistencia (%)', 'Faltas', 'Tareas entregadas', 'Tareas totales', 'Tareas (%)', 'Fecha de registro', `Estado (umbral ${state.umbral})`];
+  const rows = list.map((p) => [p.etiqueta, p.categoria, p.edad, p.genero, p.total, p.asistencia, p.faltas, p.tareas_entregadas, p.tareas_totales,
+    p.tareas_totales ? r1((p.tareas_entregadas / p.tareas_totales) * 100) : '', p.fecha_registro, aprobado(p) ? 'Aprobado' : 'No aprobado']);
+  download(`calificaciones_alumnos${suffix()}.csv`, toCSV(header, rows), 'text/csv;charset=utf-8');
+}
+function exportResumen() {
+  const rows = filtered(), G = byGroup(rows);
+  const header = ['Grupo', 'Alumnos', 'Promedio', 'Mínimo', 'Máximo', 'Asistencia (%)', 'Tareas entregadas (%)', 'Faltas promedio', `Aprobados (≥ ${state.umbral})`, 'Aprobados (%)'];
+  const line = (g) => [g.name, g.n, r1(g.prom), g.min, g.max, r1(g.asis), r1(g.tareasPct), r1(g.faltas), g.aprob, r1(g.aprobPct)];
+  const out = G.map(line); if (G.length > 1) out.push(line({ name: 'Total', ...stats(rows) }));
+  download(`calificaciones_resumen${suffix()}.csv`, toCSV(header, out), 'text/csv;charset=utf-8');
+}
+function exportJSON() {
+  const out = { titulo: DATA.titulo, unidad: DATA.unidad, puntos: visibleAlumnos(filtered()).map((p) => p._raw) };
+  download(`calificaciones${suffix()}.json`, JSON.stringify(out, null, 2), 'application/json');
+}
+function exportPNG(id) {
+  const svg = $('#c-' + id + ' svg'); const meta = CHART_META[id]; if (!svg || !meta) return;
+  const W = +svg.getAttribute('width'), H = +svg.getAttribute('height');
+  const xml = new XMLSerializer().serializeToString(svg);
+  const img = new Image();
+  img.onload = () => {
+    const pad = 24, head = meta.legend.length ? 76 : 56, scale = 2;
+    const c = document.createElement('canvas');
+    c.width = (W + pad * 2) * scale; c.height = (H + head + pad) * scale;
+    const ctx = c.getContext('2d'); ctx.scale(scale, scale);
+    ctx.fillStyle = T.surface; ctx.fillRect(0, 0, W + pad * 2, H + head + pad);
+    ctx.fillStyle = T.text1; ctx.font = `600 16px ${FONT}`; ctx.fillText(meta.title, pad, pad + 14);
+    ctx.fillStyle = T.text2; ctx.font = `12px ${FONT}`; ctx.fillText(meta.sub, pad, pad + 33);
+    let lx = pad;
+    meta.legend.forEach((it) => {
+      ctx.fillStyle = it.color; ctx.beginPath();
+      if (it.dot) ctx.arc(lx + 5, pad + 49, 5, 0, Math.PI * 2); else ctx.rect(lx, pad + 44, 10, 10);
+      ctx.fill();
+      ctx.fillStyle = T.text2; ctx.fillText(it.label, lx + 16, pad + 53);
+      lx += 16 + ctx.measureText(it.label).width + 18;
+    });
+    ctx.drawImage(img, pad, head, W, H);
+    c.toBlob((blob) => download(`grafica_${id}${suffix()}.png`, blob), 'image/png');
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+}
+// PDF generado en el servidor con DomPDF (pdf.php). Envía los filtros actuales y,
+// si se cargó otro JSON, también los datos para que el PDF coincida con la pantalla.
+function exportPDF() {
+  if (location.protocol === 'file:') {
+    flash('Para generar el PDF abre el dashboard desde el servidor PHP (por ejemplo: php -S localhost:8000).');
+    return;
+  }
+  const form = document.createElement('form');
+  form.method = 'POST'; form.action = 'pdf.php';
+  const add = (n, v) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = String(v); form.append(i); };
+  add('grupo', state.grupo); add('genero', state.genero); add('edad', state.edad);
+  add('umbral', state.umbral); add('q', state.q);
+  add('orden', state.sortKey); add('dir', state.sortDir > 0 ? 'asc' : 'desc');
+  if (FROM_FILE && RAW) add('datos', JSON.stringify(RAW));
+  document.body.append(form); form.submit(); form.remove();
+  flash('Generando PDF…');
+}
+let flashTimer;
+function flash(s) { const m = $('#msg'); m.textContent = s; clearTimeout(flashTimer); flashTimer = setTimeout(() => { m.textContent = ''; }, 4000); }
+
+/* ===== Eventos ===== */
+$('#f-grupo').addEventListener('change', (e) => { state.grupo = e.target.value; render(); });
+$('#f-genero').addEventListener('change', (e) => { state.genero = e.target.value; render(); });
+$('#f-edad').addEventListener('change', (e) => { state.edad = e.target.value; render(); });
+$('#f-umbral').addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (Number.isFinite(v) && v >= 0 && v <= 100) { state.umbral = v; render(); }
+});
+$('#btn-reset').addEventListener('click', () => {
+  state.grupo = state.genero = state.edad = '';
+  ['#f-grupo', '#f-genero', '#f-edad'].forEach((s) => { $(s).value = ''; });
+  render();
+});
+$('#q').addEventListener('input', (e) => { state.q = e.target.value; renderAlumnos(filtered()); });
+$('#btn-csv').addEventListener('click', exportCSV);
+$('#btn-csv-resumen').addEventListener('click', exportResumen);
+$('#btn-json').addEventListener('click', exportJSON);
+$('#btn-pdf').addEventListener('click', exportPDF);
+document.querySelectorAll('[data-png]').forEach((b) => b.addEventListener('click', () => exportPNG(b.dataset.png)));
+$('#btn-load').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const obj = JSON.parse(rd.result);
+      if (!obj || !Array.isArray(obj.puntos)) throw new Error('El archivo no tiene una lista "puntos".');
+      setDataset(obj, f.name, true);
+      flash(`Cargado: ${f.name} (${DATA.puntos.length} registros)`);
+    } catch (err) { flash('No se pudo leer el JSON: ' + err.message); }
+    e.target.value = '';
+  };
+  rd.readAsText(f);
+});
+
+// Redibuja al cambiar tamaño, tema o al imprimir
+let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => renderCharts(), 120); }).observe($('.charts'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderCharts());
+addEventListener('beforeprint', () => { document.documentElement.setAttribute('data-print', ''); renderCharts(); });
+addEventListener('afterprint', () => { document.documentElement.removeAttribute('data-print'); renderCharts(); });
+
+/* ===== Inicio ===== */
+setDataset(EMBEDDED || { puntos: [] }, 'datos incluidos en este archivo (data.json)');
+// Si la página se sirve desde un servidor junto a data.json, usa ese archivo
+if (location.protocol.startsWith('http')) {
+  fetch('data.json', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => { if (j && Array.isArray(j.puntos) && j.puntos.length) setDataset(j, 'data.json'); })
+    .catch(() => {});
+}
+</script>
+</body>
+</html>
