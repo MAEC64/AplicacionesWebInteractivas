@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Demostración de gráficos con Chart.js y ApexCharts.">
+  <title>Chart.js y ApexCharts | Guía visual</title>
+
+  <!-- Librerías desde CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3"></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17233b;
+      --muted: #65728a;
+      --paper: #f5f7fb;
+      --card: #ffffff;
+      --line: #e5eaf2;
+      --blue: #4776e6;
+      --teal: #1f9e8e;
+      --coral: #e0604f;
+      --violet: #8d6be8;
+      --gold: #d99a1e;
+      --apex: #1f9e8e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.6;
+    }
+
+    .hero {
+      padding: 64px 24px 58px;
+      color: #fff;
+      background:
+        radial-gradient(circle at 82% 18%, rgb(255 255 255 / 14%), transparent 25%),
+        linear-gradient(125deg, #263d75, #4776e6 70%, #6f8fea);
+    }
+
+    .hero-content, main { width: min(1120px, 100%); margin: 0 auto; }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: #d7e2ff;
+      font-size: .78rem;
+      font-weight: 750;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      max-width: 760px;
+      margin: 0;
+      font-size: clamp(2.3rem, 6vw, 4rem);
+      letter-spacing: -.045em;
+      line-height: 1.08;
+    }
+
+    .hero p:last-child {
+      max-width: 680px;
+      margin: 18px 0 0;
+      color: #e6ecff;
+      font-size: 1.08rem;
+    }
+
+    .hero nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+    .hero nav a {
+      padding: 8px 16px;
+      border: 1px solid rgb(255 255 255 / 35%);
+      border-radius: 999px;
+      color: #fff;
+      font-size: .9rem;
+      font-weight: 650;
+      text-decoration: none;
+    }
+    .hero nav a:hover { background: rgb(255 255 255 / 14%); }
+
+    main { padding: 46px 24px 72px; }
+
+    section + section { margin-top: 56px; }
+
+    .section-heading {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    h2 {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0;
+      font-size: clamp(1.55rem, 3vw, 2rem);
+      letter-spacing: -.03em;
+    }
+
+    .lib-badge {
+      padding: 3px 10px;
+      border-radius: 8px;
+      background: #edf2ff;
+      color: var(--blue);
+      font-size: .75rem;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    .lib-badge.apex { background: #e3f5f2; color: #157a6d; }
+
+    .section-heading p { max-width: 480px; margin: 0; color: var(--muted); }
+
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .chart-card {
+      min-width: 0;
+      padding: 24px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--card);
+      box-shadow: 0 8px 26px rgb(23 35 59 / 4%);
+    }
+
+    .chart-card header { display: flex; align-items: start; justify-content: space-between; gap: 14px; }
+    .chart-card h3 { margin: 0; font-size: 1.18rem; }
+    .chart-card header p { margin: 5px 0 0; color: var(--muted); font-size: .9rem; }
+
+    .chart-number {
+      display: grid;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      place-items: center;
+      border-radius: 11px;
+      background: #edf2ff;
+      color: var(--blue);
+      font-size: .83rem;
+      font-weight: 800;
+    }
+    .apex-section .chart-number { background: #e3f5f2; color: #157a6d; }
+
+    .chart { position: relative; height: 260px; margin: 18px 0 10px; }
+
+    .chart-note {
+      margin: 0;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .9rem;
+    }
+    .chart-note strong { color: var(--ink); }
+
+    details { margin-top: 12px; }
+    summary {
+      cursor: pointer;
+      color: var(--blue);
+      font-size: .86rem;
+      font-weight: 700;
+    }
+    .apex-section summary { color: #157a6d; }
+
+    pre {
+      margin: 10px 0 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      border-radius: 12px;
+      background: #17233b;
+      color: #e6ecff;
+      font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .compare {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .compare article {
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--card);
+    }
+    .compare h3 { margin: 0 0 8px; }
+    .compare ul { margin: 0; padding-left: 20px; color: var(--muted); }
+
+    .insight {
+      margin-top: 24px;
+      padding: 20px 22px;
+      border: 1px solid #dfe8ff;
+      border-radius: 16px;
+      background: #eef3ff;
+      color: #34466d;
+    }
+    .insight strong { color: #263d75; }
+
+    footer {
+      padding: 20px 24px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      text-align: center;
+      font-size: .85rem;
+    }
+
+    @media (max-width: 720px) {
+      .hero { padding: 48px 20px; }
+      main { padding: 34px 18px 52px; }
+      .section-heading { align-items: start; flex-direction: column; }
+      .chart-grid, .compare { grid-template-columns: 1fr; }
+      .chart-card { padding: 20px; }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .chart-card { animation: rise-in .45s ease both; }
+      .chart-card:nth-child(2) { animation-delay: .04s; }
+      .chart-card:nth-child(3) { animation-delay: .08s; }
+      .chart-card:nth-child(4) { animation-delay: .12s; }
+      @keyframes rise-in {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-content">
+      <p class="eyebrow">Aplicaciones Web Interactivas · Librerías de gráficos</p>
+      <h1>Gráficos interactivos con Chart.js y ApexCharts</h1>
+      <p>Ocho ejemplos reales generados con JavaScript: pasa el cursor sobre los datos, haz clic en la leyenda para ocultar series y revisa el código de cada gráfico.</p>
+      <nav aria-label="Secciones">
+        <a href="#chartjs">Chart.js</a>
+        <a href="#apex">ApexCharts</a>
+        <a href="#comparacion">Comparación</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== CHART.JS ===================== -->
+    <section id="chartjs" aria-labelledby="chartjs-title">
+      <div class="section-heading">
+        <h2 id="chartjs-title">Chart.js <span class="lib-badge">CANVAS</span></h2>
+        <p>Librería ligera que dibuja sobre un <code>&lt;canvas&gt;</code>. Se crea con <code>new Chart(elemento, { type, data, options })</code>.</p>
+      </div>
+
+      <div class="chart-grid">
+        <article class="chart-card">
+          <header>
+            <div>
+              <h3>Barras</h3>
+              <p>Ventas por región en dos trimestres.</p>
+            </div>
+            <span class="chart-number" aria-hidden="true">01</span>
+          </header>
+          <div class="chart"><canvas id="cjs-bar" role="img" aria-label="Barras de ventas por región: Norte tiene las ventas más altas en ambos trimestres."></canvas></div>
+          <p class="chart-note"><strong>Úsalo para:</strong> comparar cantidades entre categorías.</p>
+          <details>
+            <summary>Ver código</summary>
+<pre>new Chart(document.getElementById('cjs-bar'), {
+  type: 'bar',
+  data: {
+    labels: ['Sur', 'Norte', 'Este', 'Oeste'],
+    datasets: [
+      { label: 'T1', data: [52, 74, 39, 61] },
+      { label: 'T2', data: [58, 80, 45, 66] }
+    ]
+  }
+});</pre>
+          </details>
+        </article>
+
+        <article class="chart-card">
+          <header>
+            <div>
+              <h3>Líneas</h3>
+              <p>Visitas mensuales al sitio.</p>
+            </div>
+            <span class="chart-number" aria-hidden="true">02</span>
+          </header>
+          <div class="chart"><canvas id="cjs-line" role="img" aria-label="Línea de visitas mensuales que crece de enero a junio, con una caída en mayo."></canvas></div>
+          <p class="chart-note"><strong>Úsalo para:</strong> mostrar tendencias en el tiempo.</p>
+          <details>
+            <summary>Ver código</summary>
+<pre>new Chart(document.getElementById('cjs-line'), {
+  type: 'line',
+  data: {
+    labels: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun'],
+    datasets: [{
+      label: 'Visitas',
+      data: [1200, 1650, 1480, 2300, 2050, 2900],
+      tension: 0.35
+    }]
+  }
+});</pre>
+          </details>
+        </article>
+
+        <article class="chart-card">
+          <header>
+            <div>
+              <h3>Dona</h3>
+              <p>Tráfico por dispositivo.</p>
+            </div>
+            <span class="chart-number" aria-hidden="true">03</span>
+          </header>
+          <div class="chart"><canvas id="cjs-doughnut" role="img" aria-label="Dona de tráfico: móvil 52 por ciento, escritorio 30, tablet 18."></canvas></div>
+          <p class="chart-note"><strong>Úsalo para:</strong> mostrar partes de un total con pocas categorías.</p>
+          <details>
+            <summary>Ver código</summary>
+<pre>new Chart(document.getElementById('cjs-doughnut'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Móvil', 'Escritorio', 'Tablet'],
+    datasets: [{ data: [52, 30, 18] }]
+  },
+  options: { cutout: '62%' }
+});</pre>
+          </details>
+        </article>
+
+        <article class="chart-card">
+          <header>
+            <div>
+              <h3>Radar</h3>
+              <p>Habilidades evaluadas de dos estudiantes.</p>
+            </div>
+            <span class="chart-number" aria-hidden="true">04</span>
+          </header>
+          <div class="chart"><canvas id="cjs-radar" role="img" aria-label="Radar que compara cinco habilidades de Ana y Luis."></canvas></div>
+          <p class="chart-note"><strong>Úsalo para:</strong> comparar perfiles en varias dimensiones con la misma escala.</p>
+          <details>
+            <summary>Ver código</summary>
+<pre>new Chart(document.getElementById('cjs-radar'), {
+  type: 'radar',
+  data: {
+    labels: ['HTML', 'CSS', 'JavaScript', 'Diseño', 'Bases de datos'],
+    datasets: [
+      { label: 'Ana',  data: [9, 8, 7, 6, 8] },
+      { label: 'Luis', data: [7, 6, 9, 8, 5] }
+    ]
+  },
+  options: { scales: { r: { min: 0, max: 10 } } }
+});</pre>
+          </details>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================== APEXCHARTS ===================== -->
+    <section id="apex" class="apex-section" aria-labelledby="apex-title">
+      <div class="section-heading">
+        <h2 id="apex-title">ApexCharts <span class="lib-badge apex">SVG</span></h2>
+        <p>Genera gráficos SVG con zoom, barra de herramientas y animaciones. Se crea con <code>new ApexCharts(elemento, opciones).render()</code>.</p>
+      </div>
+
+      <div class="chart-grid">
+        <article class="chart-card">
+          <header>
+            <div>
+              <h3>Área</h3>
+              <p>Usuarios activos por semana.</p>
+            </div>
+            <span class="chart-number" aria-hidden="true">05</span>
+          </header>
+          <div class="chart" id="apex-area" role="img" aria-label="Área de usuarios activos que aumenta durante ocho semanas."></div>
+          <p class="chart-note"><strong>Úsalo para:</strong> enfatizar el volumen de una tendencia. Prueba el zoom con la barra de herramientas.</p>
+          <details>
+            <summary>Ver código</summary>
+<pre>new ApexCharts(document.querySelector('#apex-area'), {
+  chart: { type: 'area', height: 260 },
+  series: [{ name: 'Usuarios', data: [310, 420, 390, 510, 580, 560, 690, 760] }],
+  xaxis: { categories: ['S1','S2','S3','S4','S5','S6','S7','S8'] },
+  stroke: { curve: 'smooth', width: 2 }
+}).render();</pre>
+          </details>
+        </article>
+
+        <article class="chart-card">
+          <header>
+            <div>
+              <h3>Columnas apiladas</h3>
+              <p>Tareas entregadas por estado.</p>
+            </div>
+            <span class="chart-number" aria-hidden="true">06</span>
+          </header>
+          <div class="chart" id="apex-stacked" role="img" aria-label="Columnas apiladas de tareas a tiempo, tarde y pendientes por unidad."></div>
+          <p class="chart-note"><strong>Úsalo para:</strong> ver el total y su composición al mismo tiempo.</p>
+          <details>
+            <summary>Ver código</summary>
+<pre>new ApexCharts(document.querySelector('#apex-stacked'), {
+  chart: { type: 'bar', stacked: true, height: 260 },
+  series: [
+    { name: 'A tiempo',   data: [24, 21, 26, 19] },
+    { name: 'Tarde',      data: [5, 8, 3, 9] },
+    { name: 'Pendientes', data: [2, 3, 1, 4] }
+  ],
+  xaxis: { categories: ['Unidad 1','Unidad 2','Unidad 3','Unidad 4'] }
+}).render();</pre>
+          </details>
+        </article>
+
+        <article class="chart-card">
+          <header>
+            <div>
+              <h3>Barra radial</h3>
+              <p>Avance de proyectos.</p>
+            </div>
+            <span class="chart-number" aria-hidden="true">07</span>
+          </header>
+          <div class="chart" id="apex-radial" role="img" aria-label="Barras radiales de avance: Frontend 85 por ciento, Backend 64, Pruebas 42."></div>
+          <p class="chart-note"><strong>Úsalo para:</strong> mostrar porcentajes de avance hacia una meta.</p>
+          <details>
+            <summary>Ver código</summary>
+<pre>new ApexCharts(document.querySelector('#apex-radial'), {
+  chart: { type: 'radialBar', height: 260 },
+  series: [85, 64, 42],
+  labels: ['Frontend', 'Backend', 'Pruebas']
+}).render();</pre>
+          </details>
+        </article>
+
+        <article class="chart-card">
+          <header>
+            <div>
+              <h3>Mapa de calor</h3>
+              <p>Accesos por día y horario.</p>
+            </div>
+            <span class="chart-number" aria-hidden="true">08</span>
+          </header>
+          <div class="chart" id="apex-heatmap" role="img" aria-label="Mapa de calor de accesos: el mayor uso ocurre entre semana por la tarde."></div>
+          <p class="chart-note"><strong>Úsalo para:</strong> encontrar patrones en una tabla de dos dimensiones.</p>
+          <details>
+            <summary>Ver código</summary>
+<pre>new ApexCharts(document.querySelector('#apex-heatmap'), {
+  chart: { type: 'heatmap', height: 260 },
+  series: [
+    { name: 'Mañana', data: [{ x: 'Lun', y: 22 }, ...] },
+    { name: 'Tarde',  data: [{ x: 'Lun', y: 48 }, ...] },
+    { name: 'Noche',  data: [{ x: 'Lun', y: 30 }, ...] }
+  ],
+  colors: ['#4776e6']   // un solo tono: claro = poco, oscuro = mucho
+}).render();</pre>
+          </details>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================== COMPARACIÓN ===================== -->
+    <section id="comparacion" aria-labelledby="compare-title">
+      <div class="section-heading">
+        <h2 id="compare-title">¿Cuál elegir?</h2>
+        <p>Ambas son gratuitas, se instalan con un <code>&lt;script&gt;</code> o con npm y son responsivas.</p>
+      </div>
+      <div class="compare">
+        <article>
+          <h3>Chart.js</h3>
+          <ul>
+            <li>Dibuja en <code>&lt;canvas&gt;</code>: rápido con muchos datos.</li>
+            <li>API sencilla y muy documentada.</li>
+            <li>Tipos base: barras, líneas, pastel, dona, radar, polar, burbuja, dispersión.</li>
+            <li>Extensible con plugins (zoom, etiquetas, anotaciones).</li>
+          </ul>
+        </article>
+        <article>
+          <h3>ApexCharts</h3>
+          <ul>
+            <li>Genera SVG: nítido a cualquier tamaño y fácil de estilizar.</li>
+            <li>Incluye zoom, descarga PNG/SVG/CSV y animaciones de serie.</li>
+            <li>Tipos extra: mapa de calor, barra radial, treemap, velas, rango.</li>
+            <li>Ideal para dashboards con interacción lista para usar.</li>
+          </ul>
+        </article>
+      </div>
+
+      <aside class="insight">
+        <strong>Instalación:</strong> <code>&lt;script src="https://cdn.jsdelivr.net/npm/chart.js"&gt;&lt;/script&gt;</code> y <code>&lt;script src="https://cdn.jsdelivr.net/npm/apexcharts"&gt;&lt;/script&gt;</code>, o bien <code>npm install chart.js apexcharts</code>.
+      </aside>
+    </section>
+  </main>
+
+  <footer>
+    Ejemplos ilustrativos con datos ficticios · Actividad: gráficos con Chart.js y ApexCharts
+  </footer>
+
+  <script>
+    // Paleta común (orden fijo: cada serie conserva su color)
+    const COLORS = ['#4776e6', '#1f9e8e', '#e0604f', '#8d6be8', '#d99a1e'];
+    const INK = '#17233b';
+    const MUTED = '#65728a';
+    const GRID = '#edf0f5';
+    const FONT = 'Inter, ui-sans-serif, system-ui, sans-serif';
+
+    /* ---------- Chart.js: configuración global ---------- */
+    if (window.Chart) {
+      Chart.defaults.font.family = FONT;
+      Chart.defaults.color = MUTED;
+      Chart.defaults.maintainAspectRatio = false;
+      Chart.defaults.plugins.legend.labels.usePointStyle = true;
+      Chart.defaults.plugins.legend.labels.boxWidth = 8;
+      Chart.defaults.plugins.tooltip.backgroundColor = INK;
+      Chart.defaults.plugins.tooltip.padding = 10;
+      Chart.defaults.plugins.tooltip.cornerRadius = 8;
+      Chart.defaults.scale.grid.color = GRID;
+
+      // 01 Barras
+      new Chart(document.getElementById('cjs-bar'), {
+        type: 'bar',
+        data: {
+          labels: ['Sur', 'Norte', 'Este', 'Oeste'],
+          datasets: [
+            { label: 'T1', data: [52, 74, 39, 61], backgroundColor: COLORS[0] },
+            { label: 'T2', data: [58, 80, 45, 66], backgroundColor: COLORS[1] }
+          ]
+        },
+        options: {
+          datasets: { bar: { borderRadius: 4, borderSkipped: 'start', categoryPercentage: .6, barPercentage: .9 } },
+          scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: v => v + 'k' } } },
+          plugins: { tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.raw} mil` } } }
+        }
+      });
+
+      // 02 Líneas
+      new Chart(document.getElementById('cjs-line'), {
+        type: 'line',
+        data: {
+          labels: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun'],
+          datasets: [{
+            label: 'Visitas',
+            data: [1200, 1650, 1480, 2300, 2050, 2900],
+            borderColor: COLORS[0],
+            backgroundColor: COLORS[0],
+            borderWidth: 2,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            pointBackgroundColor: '#fff',
+            tension: .35
+          }]
+        },
+        options: {
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { display: false } },
+          scales: { x: { grid: { display: false } }, y: { beginAtZero: true } }
+        }
+      });
+
+      // 03 Dona (con texto central mediante un plugin propio)
+      const centerText = {
+        id: 'centerText',
+        afterDraw(chart) {
+          const { ctx, chartArea: a } = chart;
+          const x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2;
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = INK;
+          ctx.font = `800 24px ${FONT}`;
+          ctx.fillText('52%', x, y + 4);
+          ctx.fillStyle = MUTED;
+          ctx.font = `12px ${FONT}`;
+          ctx.fillText('móvil', x, y + 22);
+          ctx.restore();
+        }
+      };
+      new Chart(document.getElementById('cjs-doughnut'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Móvil', 'Escritorio', 'Tablet'],
+          datasets: [{ data: [52, 30, 18], backgroundColor: COLORS.slice(0, 3), borderColor: '#fff', borderWidth: 2 }]
+        },
+        options: {
+          cutout: '62%',
+          plugins: {
+            legend: { position: 'right' },
+            tooltip: { callbacks: { label: c => ` ${c.label}: ${c.raw}%` } }
+          }
+        },
+        plugins: [centerText]
+      });
+
+      // 04 Radar
+      new Chart(document.getElementById('cjs-radar'), {
+        type: 'radar',
+        data: {
+          labels: ['HTML', 'CSS', 'JavaScript', 'Diseño', 'Bases de datos'],
+          datasets: [
+            { label: 'Ana', data: [9, 8, 7, 6, 8], borderColor: COLORS[0], backgroundColor: COLORS[0] + '26', pointBackgroundColor: COLORS[0], borderWidth: 2 },
+            { label: 'Luis', data: [7, 6, 9, 8, 5], borderColor: COLORS[2], backgroundColor: COLORS[2] + '26', pointBackgroundColor: COLORS[2], borderWidth: 2 }
+          ]
+        },
+        options: {
+          scales: { r: { min: 0, max: 10, ticks: { stepSize: 2, backdropColor: 'transparent' }, grid: { color: GRID }, angleLines: { color: GRID }, pointLabels: { color: INK, font: { size: 12 } } } }
+        }
+      });
+    }
+
+    /* ---------- ApexCharts: opciones base ---------- */
+    if (window.ApexCharts) {
+      const base = {
+        chart: { height: 260, fontFamily: FONT, foreColor: MUTED, toolbar: { show: false }, parentHeightOffset: 0 },
+        colors: COLORS,
+        grid: { borderColor: GRID, strokeDashArray: 0 },
+        dataLabels: { enabled: false },
+        legend: { position: 'top', markers: { size: 5 }, fontSize: '12px' },
+        tooltip: { theme: 'dark' }
+      };
+      const make = (sel, opts) => new ApexCharts(document.querySelector(sel), {
+        ...base, ...opts, chart: { ...base.chart, ...opts.chart }
+      }).render();
+
+      // 05 Área (con barra de herramientas para zoom)
+      make('#apex-area', {
+        chart: { type: 'area', toolbar: { show: true, tools: { download: true, zoom: true, zoomin: true, zoomout: true, reset: true, pan: false, selection: false } } },
+        series: [{ name: 'Usuarios', data: [310, 420, 390, 510, 580, 560, 690, 760] }],
+        xaxis: { categories: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'] },
+        stroke: { curve: 'smooth', width: 2 },
+        fill: { type: 'gradient', gradient: { opacityFrom: .35, opacityTo: .02 } },
+        legend: { show: false }
+      });
+
+      // 06 Columnas apiladas
+      make('#apex-stacked', {
+        chart: { type: 'bar', stacked: true },
+        series: [
+          { name: 'A tiempo', data: [24, 21, 26, 19] },
+          { name: 'Tarde', data: [5, 8, 3, 9] },
+          { name: 'Pendientes', data: [2, 3, 1, 4] }
+        ],
+        colors: [COLORS[1], COLORS[4], COLORS[2]],
+        plotOptions: { bar: { columnWidth: '45%', borderRadius: 4, borderRadiusApplication: 'end', borderRadiusWhenStacked: 'last' } },
+        stroke: { width: 2, colors: ['#fff'] },
+        xaxis: { categories: ['Unidad 1', 'Unidad 2', 'Unidad 3', 'Unidad 4'] },
+        yaxis: { title: { text: 'Tareas' } },
+        tooltip: { theme: 'dark', shared: true, intersect: false }
+      });
+
+      // 07 Barra radial
+      make('#apex-radial', {
+        chart: { type: 'radialBar' },
+        series: [85, 64, 42],
+        labels: ['Frontend', 'Backend', 'Pruebas'],
+        colors: [COLORS[0], COLORS[1], COLORS[3]],
+        plotOptions: {
+          radialBar: {
+            hollow: { size: '34%' },
+            track: { background: GRID },
+            dataLabels: {
+              name: { fontSize: '13px', color: MUTED },
+              value: { fontSize: '20px', fontWeight: 800, color: INK, formatter: v => v + '%' },
+              total: { show: true, label: 'Promedio', color: MUTED, formatter: w => Math.round(w.globals.series.reduce((a, b) => a + b, 0) / w.globals.series.length) + '%' }
+            }
+          }
+        },
+        legend: { show: true, position: 'right', fontSize: '12px', formatter: (name, o) => `${name}: ${o.w.globals.series[o.seriesIndex]}%` },
+        stroke: { lineCap: 'round' }
+      });
+
+      // 08 Mapa de calor (escala secuencial de un solo tono)
+      const dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+      const fila = (nombre, valores) => ({ name: nombre, data: dias.map((d, i) => ({ x: d, y: valores[i] })) });
+      make('#apex-heatmap', {
+        chart: { type: 'heatmap' },
+        series: [
+          fila('Noche', [30, 28, 34, 31, 40, 52, 45]),
+          fila('Tarde', [48, 55, 60, 58, 50, 26, 20]),
+          fila('Mañana', [22, 35, 38, 33, 29, 12, 8])
+        ],
+        colors: [COLORS[0]],
+        stroke: { width: 2, colors: ['#fff'] },
+        plotOptions: { heatmap: { radius: 4, shadeIntensity: .6 } },
+        legend: { show: false },
+        tooltip: { theme: 'dark', y: { formatter: v => v + ' accesos' } }
+      });
+    }
+  </script>
+</body>
+</html>

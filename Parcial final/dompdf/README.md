@@ -1,41 +1,37 @@
-# Dashboard de calificaciones + PDF con DomPDF
+# Dashboard de calificaciones + exportación con DomPDF
 
-## Archivos
-
-| Archivo | Qué hace |
-|---|---|
-| `index.html` | Dashboard interactivo (métricas, gráficas, tablas, filtros, exportar CSV/JSON/PNG). |
-| `pdf.php` | Genera el reporte PDF con **DomPDF** usando los filtros del dashboard. |
-| `data.json` | Los datos. Si lo reemplazas, el dashboard y el PDF usan el nuevo archivo. |
-| `composer.json` | Declara la dependencia `dompdf/dompdf`. |
+## Requisitos
+- PHP 8.1 o superior con las extensiones `dom`, `mbstring` y `gd`
+- Composer
 
 ## Instalación
-
-Requisitos: PHP 8.1 o superior con las extensiones `dom` y `mbstring` (recomendado `gd` y `iconv`), y Composer.
-
 ```bash
-cd dashboard-calificaciones
-composer install
+cd dashboard-dompdf
+composer install        # instala dompdf/dompdf
+```
+
+## Uso
+```bash
 php -S localhost:8000
 ```
+- Dashboard: http://localhost:8000/index.php
+- Botón **Exportar a PDF** → `exportar.php` descarga el PDF generado con DomPDF.
 
-Abre <http://localhost:8000/index.html> y pulsa **Descargar PDF**.
+También desde consola: `php exportar.php` crea `dashboard.pdf` en la carpeta.
 
-En Apache o Nginx con PHP (XAMPP, Laragon, etc.), copia la carpeta en el directorio web, ejecuta `composer install` dentro de ella y abre `index.html`.
+## Estructura
+| Archivo | Función |
+|---|---|
+| `data.json` | Datos de origen |
+| `src/datos.php` | Lee el JSON y calcula KPIs, promedios por grupo/género, distribución, top 5 y alumnos en riesgo |
+| `src/plantilla.php` | HTML del dashboard (el mismo para pantalla y PDF) |
+| `index.php` | Muestra el dashboard |
+| `exportar.php` | Convierte el HTML a PDF con DomPDF |
 
-## Cómo funciona el PDF
+## Notas sobre DomPDF
+DomPDF no ejecuta JavaScript y no soporta flexbox ni grid, así que las gráficas
+son barras hechas con HTML/CSS (divs con `width` en %) y el layout usa tablas.
+Así lo que se ve en el navegador es lo mismo que sale en el PDF.
 
-- El botón **Descargar PDF** envía por POST a `pdf.php` los filtros actuales: grupo, género, edad, calificación aprobatoria, búsqueda y orden de la tabla.
-- Si cargaste otro JSON con el botón **Cargar otro JSON…**, también envía esos datos, para que el PDF coincida con lo que ves en pantalla.
-- DomPDF no ejecuta JavaScript. Por eso `pdf.php` calcula todo en PHP y dibuja las gráficas como SVG.
-- El reporte tiene la página 1 con métricas y 4 gráficas, después el resumen por grupo y la lista de alumnos. Los encabezados de tabla se repiten en cada página y cada página lleva su número.
-
-También puedes llamarlo directamente:
-
-```
-pdf.php                         → todos los alumnos, aprobatoria 70
-pdf.php?grupo=Grupo%20B&umbral=80
-pdf.php?genero=F&edad=16&ver=1  → ver=1 lo muestra en el navegador en vez de descargarlo
-```
-
-Si abres `index.html` con doble clic (`file://`), el dashboard funciona, pero el PDF necesita el servidor PHP.
+Umbrales configurables al inicio de `src/datos.php`:
+`CALIFICACION_APROBATORIA` (70) y `ASISTENCIA_MINIMA` (70).
